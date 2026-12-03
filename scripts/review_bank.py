@@ -7,7 +7,6 @@ import json, os, re, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wp_common as wp
-import method_input as mi
 
 ASK = ("This is the agent's FINISHED REPLY to the person, not their message. Predict which bank question (0-1) the person "
        "would send next as a push because the reply falls short (unverified claim, waiting or promising instead of doing, "
@@ -38,7 +37,7 @@ def main(inp):
     msg, reply = reply_and_ask(inp.get("transcript_path"))
     if not reply or wp.is_system_prompt(cfg, msg) or len(reply) < int(cfg.get("review_bank_min_chars", 120)):
         return None
-    bank = mi.load_bank(cfg)
+    bank, _ = wp.load_bank(cfg)
     ids = {b[0]: b for b in bank}
     body = ("Bank:\n" + "\n".join(" | ".join(b) for b in bank) + "\n\n" + ASK + "\n\nHIS MESSAGE:\n" + wp.scrub(msg)[:2000]
             + "\n\nTHE AGENT'S REPLY:\n" + wp.scrub(reply)[:4000])

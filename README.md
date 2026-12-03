@@ -1,6 +1,6 @@
 # working-partner
 
-Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.11.0, Apache-2.0.
+Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.13.0, Apache-2.0.
 
 ## The skills
 
@@ -125,7 +125,7 @@ These are simulated tests, not a proof.
 
 Apache-2.0. See LICENSE and NOTICE.
 
-## Question bank layers (0.11.0)
+## Question bank layers (0.13.0)
 
 The hooks that ask the person's own questions read a bank built in layers, later wins:
 plugin default `question_bank.md` < user `~/.claude/working-partner/question_bank.md` < project `<project>/.claude/working-partner/question_bank.md` < files in config `question_bank_files`.

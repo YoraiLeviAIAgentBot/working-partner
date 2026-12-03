@@ -18,12 +18,11 @@ def main(inp):
     brief = ti.get("prompt") or ""
     if not brief or MARK in brief or ti.get("subagent_type") == "fork":
         return None
-    bank = mi.load_bank(cfg)
+    bank, princ = wp.load_bank(cfg)
     ids = {b[0]: b for b in bank}
-    princ = [l[5:].strip() for l in open(wp.expand(cfg.get("question_bank_file", "${CLAUDE_PLUGIN_ROOT}/question_bank.md"))) if l.startswith("# P:")]
     body = ("Principles:\n" + "\n".join(princ) + "\n\nBank:\n" + "\n".join(" | ".join(b) for b in bank)
             + "\n\nThis is a brief the agent is about to give a helper. Pick the 1-2 questions the helper most needs "
-              "to act on while doing this work (for example how passing is defined, what could fail, whether it is checked).\n\nBRIEF:\n"
+              "to act on while doing this work (for example how passing is defined, what could fail, whether it is checked). Pick from the bank only (picks, no new question), at most 2.\n\nBRIEF:\n"
             + wp.scrub(brief)[:4000])
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bank_primer.md")) as f:
         system = f.read()

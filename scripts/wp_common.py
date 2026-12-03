@@ -321,3 +321,44 @@ def recent_picks(cfg, sid, n):
     for row in [r for r in read_log(cfg) if r.get("session") == sid and r.get("mode") == "bank"][-n:]:
         out += row.get("picks") or []
     return out
+
+
+def _parse_bank_file(path, rows, princ):
+    """Apply one bank file on top of rows (dict id -> tuple) and princ (dict key -> text). Later wins."""
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if line.startswith("# P:"):
+            key, _, text = line[4:].partition("|")
+            if key.strip() and text.strip():
+                princ[key.strip()] = text.strip()
+        elif line.startswith("#") or not line:
+            continue
+        elif re.match(r"^-\s*[A-Za-z0-9_]+\s*$", line):
+            rows.pop(line[1:].strip(), None)
+        else:
+            parts = [x.strip() for x in line.split("|")]
+            if len(parts) >= 3 and parts[0]:
+                rows[parts[0]] = tuple(parts[:4])
+
+
+def bank_files(cfg):
+    """Layer order, later wins: plugin default, user, project, then config question_bank_files."""
+    files = [expand(cfg.get("question_bank_file", "${CLAUDE_PLUGIN_ROOT}/question_bank.md")),
+             os.path.expanduser("~/.claude/working-partner/question_bank.md"),
+             os.path.join(project_dir(), ".claude", "working-partner", "question_bank.md")]
+    return files + [expand(x) for x in cfg.get("question_bank_files") or []]
+
+
+def load_bank(cfg):
+    """The one bank loader for all hooks. Returns (rows, principles): rows = list of (id, question, when, principle),
+    principles = list of 'key | text' strings. A row with a known id overrides it; a line '-q04' removes q04;
+    '# P:key | text' adds or overrides a principle."""
+    rows, princ = {}, {}
+    for path in bank_files(cfg):
+        _parse_bank_file(path, rows, princ)
+    return list(rows.values()), ["%s | %s" % kv for kv in princ.items()]
