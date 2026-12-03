@@ -1,6 +1,6 @@
 # working-partner
 
-Seven skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.3, Apache-2.0.
+Seven skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.16.0, Apache-2.0.
 
 ## The skills
 
@@ -47,15 +47,18 @@ The skills only help when the agent remembers to use them. The hooks run the met
 
 The Stop hook `review_bank` (`hooks.review_bank`) reviews each finished reply.
 
+- **Trigger first (0.16.0).** Before any gap mapping the model answers: "Is there a concrete, in-scope improvement to this reply worth another turn right now?" (`worth`). Not true, or missing, is a PASS with no output; the answer is logged as `worth`. The quote is evidence for a text fault, never the trigger.
 - **Pass first.** The model may say PASS. A pass ends the review with no output.
 - **Six gap types.** `drift` (away from the session charter), `claim` (a claim without a check), `promise` (a promise instead of doing), `rephrase` (the person's words rephrased), `handback` (a decision handed back that the agent could make), `cause` (a fix that misses the cause).
 - **Evidence rule.** For `claim`, `promise`, `rephrase` and `handback` the model must quote the exact span of the reply. The code checks that the quote is really in the reply. No valid quote, no question. For `drift` and `cause` the model gives a stated reason instead of a quote.
 - **Four strengths.** `shadow`: log only, nothing is shown. `note`: no block; the question is delivered with the person's next prompt. `ask`: one block whose reason is only the question. `sendback`: only for `drift` and `claim`; the reply may go back for a second round.
 - **Confidence caps the strength.** The model gives a confidence from 1 to 5. Defaults (`review_min_confidence`): note 2, ask 4, sendback 5.
-- **Per-gap ceiling (`review_gap_max`).** Applied last, after confidence and budget. Shipped default: claim `ask`, promise `note`, rephrase `note`, handback `note`, drift `shadow`, cause `shadow`. A missing type, or `{}`, means no ceiling. The level `review_level` (default `shadow`) caps every gap.
+- **Per-gap ceiling (`review_gap_max`).** Applied last, after confidence and budget. Shipped default (0.16.0): claim `ask`, everything else `shadow` (promise, rephrase and handback were worse in 5 of 8 replays). A missing type, or `{}`, means no ceiling. The level `review_level` (default `shadow`) caps every gap.
 - **Budget step-down.** If fires per reply in this session pass `review_max_fire_share` (default 0.34), strengths step down one level. Beyond twice the share they step down two levels. They never go off. No single bank question may take more than 40% of the fires, and a repeat of the last two fires is swapped for a fitting bank question.
 - **Session charter.** `~/.claude/working-partner/sessions/<session_id>.charter.md` holds the goal, scope, out of scope and current step. With no charter there is no drift check.
-- **"Considered:" line.** The agent may answer a question by writing one line, `Considered: <gap>, <why no change>`. The line must name the gap. It closes the gap. The `answer-a-reflection` skill teaches this: answer in at most 3 lines, or write the one line.
+- **"Considered:" line.** The agent may answer a question by writing one line, `Considered: <gap>, <why no change>`. The line must name the gap. It closes the gap. The `answer-a-reflection` skill teaches this: answer in at most 3 lines, or leave the reply as it is. Leaving it needs no justification (the `Considered:` line is optional), and a hook question never authorizes new tasks, helpers or scope; only the reply itself may change.
+- **Pass audit (0.16.0).** `review_calibrate.py` and `review_replay.py` sample `review_pass_audit_n` (default 10) passed replies per run. A blind judge, not told the reviewer's verdict, answers "was there an in-scope gap worth interrupting for?". Misses are reported next to the fires.
+- **Session comparison (0.16.0).** `review_calibrate.py --compare SID_ON SID_OFF` prints, per session: pushes per his message, hook turns per message (extra turns the hook caused), and off-scope work signs (agents, tasks or background commands started in the turn after a hook question).
 - **Multi-round.** A reply may go back for up to `review_rounds` rounds (default 3). Round 2 and later make no model call. A gap stays only if its `sendback` quote is still in the revised reply, unchanged, and no `Considered:` line closes it. A picker reads the last `context_turns` turns (default 6) and the questions already asked this turn, and gives 0 to `review_max_picks` (default 3) questions: bank questions, or its own in the person's form (at most `max_new_words`, 14, and no project words except the person's own).
 
 Turn on with `{ "hooks": { "review_bank": true } }` in `.claude/working-partner.json`. Also set `review_level` above `shadow` (`note`, `ask` or `sendback`), or nothing is shown. There is no env var for `review_bank`; `WP_METHOD_ENABLED=0` turns it off.
@@ -165,6 +168,7 @@ These are simulated tests, not a proof.
 
 ## Changelog
 
+- **0.16.0**: trigger question (`worth`) before gap mapping; `review_gap_max` default claim `ask`, rest `shadow`; `answer-a-reflection` needs no justification and never expands work; pass audit (`review_pass_audit_n`); `review_calibrate.py --compare`.
 - **0.15.3**: `review_gap_max`, a per-gap strength ceiling (shipped default: claim ask, promise/rephrase/handback note, drift/cause shadow), also settable per session.
 - **0.15.2**: claim questions vary (no repeat of the last two fires, 40% cap per question). New skill `answer-a-reflection`. `scripts/review_replay.py` merges runs and reports against the bar.
 - **0.15.1**: `scripts/review_replay.py` added: replay a real session, simulated revision, blind judge.

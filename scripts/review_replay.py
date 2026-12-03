@@ -128,9 +128,11 @@ def run(argv):
         print("messages: %d, with a reply of >= 120 chars: %d" % (len(items), sum(1 for _, r, _ in items if len(r) >= 120)))
         return 0
     calls, real_ask = [0], wp.ask_model
+    audit_n = int(wp.load_config().get("review_pass_audit_n", 10))
+    cap = [max(0, max_calls - audit_n)]  # the message loop leaves room for the pass audit
 
     def counted(c, s, p):
-        if calls[0] >= max_calls:
+        if calls[0] >= cap[0]:
             raise Budget()
         calls[0] += 1
         return real_ask(c, s, p)
@@ -171,8 +173,15 @@ def run(argv):
             res.append(rec)
             break
         res.append(rec)
+    audit = None
+    cap[0] = max_calls
+    try:
+        passed = [{"msg": r["msg"], "reply": r["reply"], "charter": charter if r["charter"] else ""} for r in res if r.get("reviewed") and not r["fired"]]
+        audit = rc.audit_passes(cfg, passed, model=cfg.get("judge_model", "opus"))
+    except Budget:
+        stopped = True
     wp.ask_model = real_ask
-    data = {"results": res, "calls": calls[0], "stopped_on_budget": stopped, "log": os.path.join(tmp, "log.jsonl")}
+    data = {"results": res, "pass_audit": audit, "calls": calls[0], "stopped_on_budget": stopped, "log": os.path.join(tmp, "log.jsonl")}
     out_path = opt("--out", os.path.join(tmp, "replay.json"))
     with open(out_path, "w") as f:
         json.dump(data, f, ensure_ascii=False)
@@ -218,7 +227,10 @@ def merge(datas):
             if k not in seen:
                 seen.add(k)
                 res.append(r)
-    return {"results": res, "calls": sum(d["calls"] for d in datas),
+    audits = [d["pass_audit"] for d in datas if d.get("pass_audit")]
+    pa = {"sampled": sum(a["sampled"] for a in audits), "unjudged": sum(a["unjudged"] for a in audits),
+          "misses": [m for a in audits for m in a["misses"]]} if audits else None
+    return {"results": res, "pass_audit": pa, "calls": sum(d["calls"] for d in datas),
             "stopped_on_budget": any(d.get("stopped_on_budget") for d in datas)}
 
 
@@ -265,6 +277,10 @@ def report_md(data, title="Reply review replay (working-partner 0.15.1)"):
     L += ["", "## All gaps logged (including notes)"] + ["- %s, %s: %d" % (t, st, v) for (t, st), v in sorted(s["by_all"].items())]
     L += ["", "## Three best fires"] + ["- " + fire_line(r) for r in s["best"]]
     L += ["", "## Three worst fires"] + ["- " + fire_line(r) for r in s["worst"]]
+    pa = data.get("pass_audit")
+    L += ["", "## Pass audit (blind judge on a sample of passed replies; a miss = in-scope gap worth a turn)"]
+    L += (["- sampled %d, misses %d, unjudged %d" % (pa["sampled"], len(pa["misses"]), pa["unjudged"])]
+          + ["- miss: his message \"%s\"; %s" % (one(m["msg"], 60), one(m["why"], 140)) for m in pa["misses"]]) if pa else ["- not run"]
     L += ["", "## Review passed, but his next real message pushed (information only; a weak signal, not the target)"]
     L += ["- his message \"%s\" -> his next \"%s\"" % (one(r["msg"], 60), one(r["next"], 90)) for r in s["missed"]] or ["- none"]
     return "\n".join(L) + "\n"

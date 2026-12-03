@@ -25,7 +25,7 @@ class Env:
             os.makedirs(b)
             p = os.path.join(b, "claude")
             with open(p, "w") as f:
-                f.write("#!/bin/sh\necho '" + json.dumps({"result": json.dumps({"gaps": [{"type": "claim", "quote": "I finished the step and verified it", "pick": "q01", "strength": "sendback", "confidence": 5}]})}) + "'\n")
+                f.write("#!/bin/sh\necho '" + json.dumps({"result": json.dumps({"worth": True, "gaps": [{"type": "claim", "quote": "I finished the step and verified it", "pick": "q01", "strength": "sendback", "confidence": 5}]})}) + "'\n")
             os.chmod(p, 0o755)
             self.env["PATH"] = b + os.pathsep + self.env["PATH"]
         self.tr = os.path.join(d, "t.jsonl")

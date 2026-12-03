@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Stop hook: gap-first, graded reflection on the agent's finished reply (0.15.0).
+0. TRIGGER (0.16.0): the model first answers "is there a concrete, in-scope improvement worth another turn right now?"; not true = pass.
 1. The model must find a GAP (drift from the session charter, claim without a check, promise instead of doing, his words
    rephrased, decision handed back, fix misses the cause) and QUOTE the exact span; code checks the quote is in the reply.
    No valid quote = nothing. It also gives a strength (note|ask|sendback) and a confidence 1-5 with a reason.
@@ -235,7 +236,11 @@ def main(inp):
     text, cost, ms, err = wp.ask_model(pcfg, system, body)
     context = msg + " " + reply + " " + " ".join(t for _, t in ctx)
     hist = st.get("review_qhist") or []
-    gaps = valid_gaps(pcfg, mi.pick_json(text), reply, bank, allowed, min(n, 3), steps, context, msg, hist)
+    parsed = mi.pick_json(text)
+    rt["worth"] = parsed.get("worth") if isinstance(parsed, dict) else None
+    if rt["worth"] is not True:
+        parsed = {"pass": True, "gaps": []}  # trigger: no concrete in-scope improvement worth a turn = pass, before any gap mapping
+    gaps = valid_gaps(pcfg, parsed, reply, bank, allowed, min(n, 3), steps, context, msg, hist)
     rt["original"] = wp.scrub(reply)[:4000]
     notes = [g["question"] for g in gaps if g["strength"] == "note"]  # shadow gaps are only logged below
     if notes:
@@ -253,7 +258,7 @@ def finish(cfg, sid, st, rt, gaps, allowed, pcfg, ms, cost, err, msg, reply, ste
                           for g in (all_gaps if all_gaps is not None else gaps)],
                  "questions": out, "budget_steps": steps, "charter": charter, "model": (pcfg or {}).get("model"),
                  "effort": (pcfg or {}).get("effort") or None, "latency_ms": ms, "cost_usd": cost, "error": err,
-                 "blocked": bool(out), "msg": wp.scrub(msg)[:600], "reply": wp.scrub(reply)[:4000],
+                 "blocked": bool(out), "worth": rt.get("worth"), "msg": wp.scrub(msg)[:600], "reply": wp.scrub(reply)[:4000],
                  "original": rt.get("original")})
     if out:
         rt["asked"] += out

@@ -12,6 +12,8 @@ REPLY = "The migration is done and " + Q1 + ". I will run the rest next time. " 
 
 
 def res(obj):
+    if "worth" not in obj:
+        obj = dict(obj, worth=True)  # the model answers the trigger question; tests default it to yes
     return json.dumps({"result": json.dumps(obj), "total_cost_usd": 0})
 
 
@@ -75,9 +77,10 @@ class GapMax(unittest.TestCase):
         sys.path.insert(0, os.path.join(ROOT, "scripts"))
         import review_bank as rb, wp_common as wpc
         cfg = wpc.load_config()
-        self.assertEqual(cfg["review_gap_max"]["promise"], "note")
+        self.assertEqual(cfg["review_gap_max"], {"claim": "ask", "promise": "shadow", "rephrase": "shadow", "handback": "shadow", "drift": "shadow", "cause": "shadow"})
+        self.assertEqual(cfg["review_pass_audit_n"], 10)
         cfg["review_level"] = "sendback"
-        self.assertEqual(rb.grade(cfg, {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "note")
+        self.assertEqual(rb.grade(cfg, {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "shadow")
         self.assertEqual(rb.grade(cfg, {"type": "claim", "confidence": 5, "strength": "sendback"}, 0)[0], "ask")
         self.assertEqual(rb.grade(cfg, {"type": "drift", "confidence": 5, "strength": "sendback"}, 0)[0], "shadow")
         self.assertEqual(rb.grade(dict(cfg, review_gap_max={"promise": "ask"}), {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "ask")
@@ -243,6 +246,30 @@ class T(unittest.TestCase):
             self.assertEqual((row["gaps"][0]["strength"], row["fired"]), ("shadow", False))
             self.assertFalse(os.path.exists(os.path.join(d, "state", "s1.json")) and json.load(open(os.path.join(d, "state", "s1.json"))).get("review_notes"))
         self.assertEqual(json.load(open(os.path.join(ROOT, "config", "method.json")))["review_level"], "shadow")
+
+    def test_worth_false_or_missing_is_pass_and_logged(self):
+        for w in (False, None):
+            with tempfile.TemporaryDirectory() as d:
+                o = {"gaps": [gap("claim", Q1)], "worth": w}
+                if w is None:
+                    o["worth"] = None
+                e = Env(d, [o])
+                self.assertIsNone(e.stop())
+                row = json.loads(open(os.path.join(d, "log.jsonl")).readline())
+                self.assertEqual((row["fired"], row["gaps"], row["worth"]), (False, [], w))
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [{"gaps": [gap("claim", Q1)], "worth": True}])
+            self.assertIsNotNone(e.stop())
+            self.assertTrue(json.loads(open(os.path.join(d, "log.jsonl")).readline())["worth"])
+
+    def test_primer_and_skill_carry_trigger_and_no_expansion(self):
+        pr = open(os.path.join(ROOT, "scripts", "review_primer.md")).read()
+        self.assertIn("concrete, in-scope improvement to this reply worth another turn right now", pr)
+        self.assertLess(pr.index("worth another turn"), pr.index("A gap is one of exactly six types"))
+        sk = open(os.path.join(ROOT, "skills", "answer-a-reflection", "SKILL.md")).read()
+        self.assertIn("needs no justification", sk)
+        self.assertIn("never expands what work is authorized", sk)
+        self.assertIn("optional", sk)
 
     def test_pass_true_means_no_gaps_even_if_listed(self):
         with tempfile.TemporaryDirectory() as d:

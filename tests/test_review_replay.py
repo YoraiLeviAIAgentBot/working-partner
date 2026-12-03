@@ -71,6 +71,16 @@ class T(unittest.TestCase):
         self.assertIn("at most 3 lines", rr.revise_system())
         self.assertIn("Considered:", rr.revise_system())
 
+    def test_report_has_pass_audit_section_and_merge_sums(self):
+        miss = {"msg": "m", "reply": "r", "why": "unchecked claim"}
+        d = rr.merge([{"results": [], "calls": 1, "pass_audit": {"sampled": 4, "misses": [miss], "unjudged": 0}},
+                      {"results": [], "calls": 1, "pass_audit": {"sampled": 3, "misses": [], "unjudged": 1}}])
+        self.assertEqual((d["pass_audit"]["sampled"], len(d["pass_audit"]["misses"]), d["pass_audit"]["unjudged"]), (7, 1, 1))
+        md = rr.report_md(d)
+        self.assertIn("sampled 7, misses 1, unjudged 1", md)
+        self.assertIn("unchecked claim", md)
+        self.assertIn("not run", rr.report_md({"results": [], "calls": 0}))
+
     def test_bar_and_merge(self):
         g = {"type": "claim", "strength": "ask", "quote": "q", "question": "?"}
         fire = {"msg": "m", "reply": "r", "next": "", "reviewed": True, "fired": True, "gaps": [g], "rating": "worse", "questions": "same?"}
