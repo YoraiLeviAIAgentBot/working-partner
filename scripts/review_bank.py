@@ -55,10 +55,7 @@ def main(inp):
     st["review_bank_blocks"] = st.get("review_bank_blocks", 0) + 1
     wp.save_state(cfg, sid, st)
     q = ids[picks[0]][1]
-    return {"decision": "block", "reason": (
-        'Reading your reply, he would push: "%s". Fix the reply now so he would not need to send that: do the missing '
-        "step, check the claim, cut what he does not need, or decide what is yours. Then send the corrected reply. "
-        "Say in one line what this question changed." % q)}
+    return {"decision": "block", "reason": q}  # his question only, no instructions (his 12-03 20:5x ask)
 
 
 if __name__ == "__main__":
