@@ -78,8 +78,8 @@ def load_bank(cfg):
     with open(path) as f:
         for line in f:
             parts = [x.strip() for x in line.split("|")]
-            if len(parts) == 3 and not line.startswith("#") and parts[0]:
-                out.append(tuple(parts))
+            if len(parts) >= 3 and not line.startswith("#") and parts[0]:
+                out.append(tuple(parts[:4]))
     return out
 
 
@@ -100,13 +100,14 @@ def bank_note(cfg, base, prompt, turns):
     bank = load_bank(cfg)
     ids = {b[0]: b for b in bank}
     recent = wp.recent_picks(cfg, base.get("session"), int(cfg.get("recent_turns", 4)))
-    body = ("Bank:\n" + "\n".join(" | ".join(b) for b in bank) + "\n\nRecent conversation:\n"
+    princ = [l[5:].strip() for l in open(wp.expand(cfg.get("question_bank_file", "${CLAUDE_PLUGIN_ROOT}/question_bank.md"))) if l.startswith("# P:")]
+    body = ("Principles:\n" + "\n".join(princ) + "\n\nBank:\n" + "\n".join(" | ".join(b) for b in bank) + "\n\nRecent conversation:\n"
             + wp.format_turns(turns) + "\n\nThe person's LATEST message:\n" + wp.scrub(prompt)[:3000]
             + "\n\nPicked on recent turns (do not pick again unless nothing else fits): " + (", ".join(recent) or "none"))
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bank_primer.md")) as f:
         system = f.read()
     text, cost, ms, err = wp.ask_model(cfg, system, body)
-    picks, new = [], ""
+    picks, new, principle = [], "", ""
     m = re.search(r"\{.*\}", text or "", re.S)
     try:
         data = json.loads(m.group(0)) if m else {}
@@ -115,6 +116,7 @@ def bank_note(cfg, base, prompt, turns):
     if isinstance(data, dict):
         picks = [p for p in (data.get("picks") or []) if isinstance(p, str) and p in ids][:int(cfg.get("max_picks", 2))]
         new = str(data.get("new") or "").strip()
+        principle = str(data.get("principle") or "")[:20]
     said = re.sub(r"\W+", " ", prompt.lower())
     picks = [p for p in picks if re.sub(r"\W+", " ", ids[p][1].lower()).strip() not in said]  # they already asked it
     context = prompt + " " + " ".join(t for _, t in turns)
@@ -122,7 +124,7 @@ def bank_note(cfg, base, prompt, turns):
     if rejected:
         new = ""
     qs = [ids[p][1] for p in picks] + ([new] if new else [])
-    wp.log(cfg, dict(base, mode="bank", injected=bool(qs), picks=picks, new=new or None, new_rejected=rejected,
+    wp.log(cfg, dict(base, mode="bank", injected=bool(qs), principle=principle, picks=picks, new=new or None, new_rejected=rejected,
                      model=cfg.get("model"), latency_ms=ms, cost_usd=cost, error=err,
                      skipped=None if qs else ("no_picks" if text else "error")))
     if not qs:
