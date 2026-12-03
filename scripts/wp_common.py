@@ -21,7 +21,7 @@ ENV_MAP = {  # env var -> (config key, type)
     "WP_METHOD_PROFILE": ("profile_file", str),
     "WP_METHOD_EXAMPLES": ("examples_file", str),
 }
-SESSION_KEYS = ("picker_model", "picker_effort", "review_rounds", "max_picks", "review_max_picks", "context_turns")
+SESSION_KEYS = ("picker_model", "picker_effort", "review_rounds", "max_picks", "review_max_picks", "context_turns", "review_max_fire_share", "review_min_confidence", "review_level")
 PICKER_ENV = {"WP_PICKER_MODEL": "picker_model", "WP_PICKER_EFFORT": "picker_effort"}  # this process only
 
 SECRET_RE = re.compile(

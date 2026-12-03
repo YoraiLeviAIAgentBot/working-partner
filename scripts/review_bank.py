@@ -1,21 +1,141 @@
 #!/usr/bin/env python3
-"""Stop hook: before a reply reaches the person, predict which of THEIR OWN questions they would push with on it.
-Multi-step (0.14.0): the reply may go back for up to review_rounds rounds per turn. Each round the picker reads the
-REVISED reply, the last context_turns turns, and the questions already asked this turn, and gives 0..review_max_picks
-questions (bank ones and/or its own in his form). Zero questions ends the review: most turns need none.
-The output is the questions only. Model and effort: picker_model / picker_effort, overridable per session.
+"""Stop hook: gap-first, graded reflection on the agent's finished reply (0.15.0).
+1. The model must find a GAP (drift from the session charter, claim without a check, promise instead of doing, his words
+   rephrased, decision handed back, fix misses the cause) and QUOTE the exact span; code checks the quote is in the reply.
+   No valid quote = nothing. It also gives a strength (note|ask|sendback) and a confidence 1-5 with a reason.
+2. Strength is graded, not binary: NOTE = no block, the question is delivered with the person's next prompt (review_note.py);
+   ASK = one block whose reason is only the question; the agent may answer instead with a line "Considered: <gap>, <why no change>";
+   SEND-BACK (only drift and claims that matter) = may repeat in a second round only if the quoted span is unchanged.
+   Confidence thresholds (review_min_confidence) cap the strength; over the fire budget the strengths step down, never off.
+3. Output is the person's questions only: a bank question, or the model's own when it fits the gap better (linted to his form).
 Any error: exit 0, reply unchanged."""
-import json, os, re, sys
+import json, os, re, sys, time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wp_common as wp
 import method_input as mi
 
-ASK = ("This is the agent's FINISHED REPLY to the person, not their message. Predict which questions (0 to %d) the person "
-       "would send next as a push because the reply falls short (unverified claim, waiting or promising instead of doing, "
-       "options handed back, too long or jargon, shallow). Pick nothing if the reply already does what they asked: most routine "
-       "turns need nothing. Questions already asked this turn were answered by the revised reply if the reply now fixes them; "
-       "do not repeat them. You may combine bank questions, and you may write new ones in the person's form.")
+GAP_TYPES = ("drift", "claim", "promise", "rephrase", "handback", "cause")
+STRENGTHS = ("shadow", "note", "ask", "sendback")  # shadow = log only, inject nothing
+TEXT_FAULTS = ("claim", "promise", "rephrase", "handback")  # need a quote; drift and cause need a stated reason instead
+SENDBACK_TYPES = ("drift", "claim")  # the only types that may send a reply back
+DEFAULT_Q = {"drift": "q01", "claim": "q28", "promise": "q22", "rephrase": "q27", "handback": "q06", "cause": "q10"}
+MIN_CONF = {"shadow": 2, "note": 2, "ask": 4, "sendback": 5}
+CONSIDERED_KEYS = {"drift": ("drift", "scope", "charter"), "claim": ("claim", "check", "verif"),
+                   "promise": ("promise", "promis"), "rephrase": ("rephras", "verbatim", "his words", "their words"),
+                   "handback": ("handback", "hand back", "handed back", "decide", "decision"),
+                   "cause": ("cause", "root", "deep")}
+ASK = ("This is the agent's FINISHED REPLY to the person, not their message. Find a gap of one of the six types in the reply "
+       "(0 to %d gaps), quote the exact span that shows it, give a strength (note, ask or sendback), a confidence 1 to 5 and a one-line "
+       "reason. Then give the bank id that fits, or your own question in the person's form if it fits the gap better. "
+       "Gaps you may report: %s.")
+
+
+def norm(t):
+    return re.sub(r"\s+", " ", t or "").strip()
+
+
+def charter_path(sid):
+    p = wp.session_file(sid)
+    return p[:-len(".json")] + ".charter.md" if p else None
+
+
+def load_charter(sid):
+    p = charter_path(sid)
+    try:
+        with open(p) as f:
+            return f.read()[:2500].strip() if p else ""
+    except OSError:
+        return ""
+
+
+def thresholds(cfg):
+    t = dict(MIN_CONF)
+    t.update({k: int(v) for k, v in (cfg.get("review_min_confidence") or {}).items() if k in t})
+    return t
+
+
+def level_cap(cfg):
+    lv = cfg.get("review_level", "shadow")
+    return lv if lv in STRENGTHS else "shadow"
+
+
+def step_down(strength, steps):
+    return STRENGTHS[max(0, STRENGTHS.index(strength) - steps)]
+
+
+def budget_steps(cfg, replies, fires):
+    """0 in budget; 1 up to twice the share; 2 beyond. Strengths step down (sendback > ask > note), never off."""
+    share = float(cfg.get("review_max_fire_share", 0.34))
+    if replies <= 0 or fires / replies <= share:
+        return 0
+    return 1 if fires / replies <= 2 * share else 2
+
+
+def grade(cfg, g, steps):
+    """The strength actually used, or None when the confidence is below the note threshold."""
+    th = thresholds(cfg)
+    try:
+        conf = int(g.get("confidence", 0))
+    except (TypeError, ValueError):
+        conf = 0
+    want = g.get("strength") if g.get("strength") in STRENGTHS else "ask"
+    if g["type"] not in SENDBACK_TYPES and want == "sendback":
+        want = "ask"
+    cap = max((x for x in STRENGTHS if conf >= th[x]), key=STRENGTHS.index, default=None)
+    if cap is None:
+        return None
+    strength = step_down(min(want, cap, level_cap(cfg), key=STRENGTHS.index), steps)
+    return strength, conf
+
+
+def valid_gaps(cfg, data, reply, bank, allowed, limit, steps, context, msg):
+    """Keep only gaps with a known type and a quote that is really in the reply. No valid quote = no gap."""
+    ids = {b[0]: b for b in bank}
+    hay = norm(reply)
+    out, seen = [], set()
+    for g in ([] if data.get("pass") is True else (data.get("gaps") or []))[:limit * 2]:
+        if not isinstance(g, dict) or g.get("type") not in allowed:
+            continue
+        q = norm(g.get("quote")) if isinstance(g.get("quote"), str) else ""
+        why = str(g.get("why") or "").strip()
+        if g["type"] in TEXT_FAULTS:
+            if len(q) < 8 or q not in hay:
+                continue  # a text fault needs an exact quote that is really in the reply
+        else:
+            if q and q not in hay:
+                q = ""  # drift and cause: a stated reason is enough; a wrong quote is dropped
+            if len(why) < 10:
+                continue
+        if g["type"] in seen:
+            continue
+        gr = grade(cfg, g, steps)
+        if not gr:
+            continue
+        seen.add(g["type"])
+        own = g.get("question") if isinstance(g.get("question"), str) else ""
+        own = own.strip()
+        if own and own.endswith("?") and mi.new_ok(cfg, own, context, bank, msg):
+            question, pick = own, None
+        else:
+            pick = g.get("pick") if g.get("pick") in ids else DEFAULT_Q[g["type"]]
+            if pick not in ids:
+                continue
+            question = ids[pick][1]
+        out.append({"type": g["type"], "quote": q, "pick": pick, "question": question, "strength": gr[0], "confidence": gr[1],
+                    "why": why[:200]})
+    return out[:limit]
+
+
+def considered_closes(reply, gap):
+    """A line starting 'Considered:' that names the gap (its type word or a quote word) closes it."""
+    for line in (reply or "").splitlines():
+        m = re.match(r"^\s*[*_>#-]*\s*considered\s*:(.*)$", line, re.I)
+        if m:
+            body = m.group(1).lower()
+            if any(k in body for k in CONSIDERED_KEYS[gap["type"]]) or len(wp.words(gap["quote"]) & wp.words(body)) >= 2 and gap["quote"]:
+                return True
+    return False
 
 
 def split_turns(cfg, path):
@@ -51,7 +171,7 @@ def main(inp):
     if active and not rt.get("pending"):
         return None  # a block that was not ours (work loop): do not review it
     if not active:
-        rt = {"round": 0, "asked": [], "pending": False}
+        rt = {"round": 0, "asked": [], "pending": False, "turn": str(int(time.time() * 1000)), "original": ""}
     rt["pending"] = False  # set again only if this round blocks
     rounds = int(cfg.get("review_rounds", 3))
     if rt["round"] >= rounds or st.get("review_bank_blocks", 0) >= int(cfg.get("review_bank_max", 20)):
@@ -68,44 +188,58 @@ def main(inp):
         wp.save_state(cfg, sid, st)
         return None
     bank, princ = wp.load_bank(cfg)
-    ids = {b[0]: b for b in bank}
     n = max(0, int(cfg.get("review_max_picks", 3)))
+    gaps_now = rt.get("gaps") or []
+    if active and gaps_now:  # round 2+: no model call; only a SEND-BACK gap stays, and only if its span is unchanged
+        hay = norm(reply)
+        left = [g for g in gaps_now if g["strength"] == "sendback" and g["quote"] and g["quote"] in hay and not considered_closes(reply, g)]
+        return finish(cfg, sid, st, rt, left, [], cfg, 0, 0, None, msg, reply)
+    replies = int(st.get("review_replies", 0))
+    fires = int(st.get("review_fires", 0))
+    st["review_replies"] = replies + 1
+    steps = budget_steps(cfg, replies, fires)
+    allowed = GAP_TYPES
+    charter = load_charter(sid)
+    if not charter:
+        allowed = tuple(t for t in allowed if t != "drift")  # no charter = no drift check
     ctx = ctx[-int(cfg.get("context_turns", 6)):]
-    body = ("Principles:\n" + "\n".join(princ) + "\n\nBank:\n" + "\n".join(" | ".join(b) for b in bank)
-            + "\n\n" + ASK % n + "\n\nRECENT CONVERSATION:\n" + wp.format_turns(ctx)
-            + "\n\nHIS MESSAGE:\n" + wp.scrub(msg)[:2000]
-            + "\n\nQUESTIONS ALREADY ASKED THIS TURN (round %d of %d):\n" % (rt["round"] + 1, rounds)
-            + ("\n".join(rt["asked"]) or "none") + "\n\nTHE AGENT'S REPLY (the revised one if questions were asked):\n"
-            + wp.scrub(reply)[:4000])
+    body = ("Principles:\n" + "\n".join(princ) + "\n\nBank (how the person has pushed before: style examples and one weak signal, "
+            "not the target; the gaps and principles lead):\n" + "\n".join(" | ".join(b) for b in bank)
+            + "\n\nSESSION CHARTER:\n" + (wp.scrub(charter) or "(none: do not report drift)")
+            + "\n\n" + ASK % (min(n, 3), ", ".join(allowed)) + "\n\nRECENT CONVERSATION:\n" + wp.format_turns(ctx)
+            + "\n\nHIS MESSAGE:\n" + wp.scrub(msg)[:2000] + "\n\nTHE AGENT'S REPLY:\n" + wp.scrub(reply)[:4000])
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "review_primer.md")) as f:
         system = f.read()
     pcfg = dict(cfg, model=cfg.get("picker_model", "sonnet"), effort=cfg.get("picker_effort") or "",
                 timeout_s=cfg.get("picker_timeout_s", 40))
     text, cost, ms, err = wp.ask_model(pcfg, system, body)
-    data = mi.pick_json(text)
-    qs, picks = [], [p for p in (data.get("picks") or []) if isinstance(p, str) and p in ids]
-    for p in picks:
-        qs.append(ids[p][1])
-    new = data.get("new") or []
-    new = [new] if isinstance(new, str) else new
-    context = msg + " " + reply + " " + " ".join(t for _, t in ctx)  # reply words are topic words too
-    for q in new:
-        if isinstance(q, str) and q.strip() and mi.new_ok(pcfg, q.strip(), context, bank, msg):
-            qs.append(q.strip())
-    seen, out = set(rt["asked"]), []
-    for q in qs:
-        if q not in seen:
-            seen.add(q)
-            out.append(q)
-    out = out[:n]
+    context = msg + " " + reply + " " + " ".join(t for _, t in ctx)
+    gaps = valid_gaps(pcfg, mi.pick_json(text), reply, bank, allowed, min(n, 3), steps, context, msg)
+    rt["original"] = wp.scrub(reply)[:4000]
+    notes = [g["question"] for g in gaps if g["strength"] == "note"]  # shadow gaps are only logged below
+    if notes:
+        st["review_notes"] = (st.get("review_notes") or []) + [q for q in notes if q not in (st.get("review_notes") or [])]
+    rt["gaps"] = [g for g in gaps if g["strength"] in ("ask", "sendback")]
+    return finish(cfg, sid, st, rt, rt["gaps"], allowed, pcfg, ms, cost, err, msg, reply, steps, bool(charter), gaps)
+
+
+def finish(cfg, sid, st, rt, gaps, allowed, pcfg, ms, cost, err, msg, reply, steps=0, charter=False, all_gaps=None):
+    out = [g["question"] for g in gaps]
     rt["round"] += 1
-    wp.log(cfg, {"hook": "review_bank", "session": sid, "round": rt["round"], "picks": picks, "questions": out,
-                 "model": pcfg["model"], "effort": pcfg["effort"] or None, "context_turns": len(ctx),
-                 "latency_ms": ms, "cost_usd": cost, "error": err, "blocked": bool(out)})
+    rt["gaps"] = gaps
+    wp.log(cfg, {"hook": "review_bank", "session": sid, "turn": rt.get("turn"), "round": rt["round"], "fired": bool(out),
+                 "gaps": [{k: g[k] for k in ("type", "quote", "pick", "question", "strength", "confidence", "why")}
+                          for g in (all_gaps if all_gaps is not None else gaps)],
+                 "questions": out, "budget_steps": steps, "charter": charter, "model": (pcfg or {}).get("model"),
+                 "effort": (pcfg or {}).get("effort") or None, "latency_ms": ms, "cost_usd": cost, "error": err,
+                 "blocked": bool(out), "msg": wp.scrub(msg)[:600], "reply": wp.scrub(reply)[:4000],
+                 "original": rt.get("original")})
     if out:
         rt["asked"] += out
         rt["pending"] = True
         st["review_bank_blocks"] = st.get("review_bank_blocks", 0) + 1
+        if rt["round"] == 1:
+            st["review_fires"] = int(st.get("review_fires", 0)) + 1
     st["review_turn"] = rt
     wp.save_state(cfg, sid, st)
     if not out:

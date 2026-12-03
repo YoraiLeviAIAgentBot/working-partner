@@ -1,6 +1,6 @@
 # working-partner
 
-Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.14.0, Apache-2.0.
+Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.0, Apache-2.0.
 
 ## The skills
 
@@ -132,6 +132,14 @@ plugin default `question_bank.md` < user `~/.claude/working-partner/question_ban
 Same row format (`id | question | when | principle`). A row with an existing id overrides it. A line `-q04` removes q04. A line `# P:key | text` adds or overrides a principle. The `edit-question-bank` skill does this in plain words and shows the diff.
 
 The picker runs on `picker_model` (default `sonnet`), gives at most `max_picks` (default 1) question per turn, and may write one new question aimed at what the agent is missing in this turn. A new question must be short and carry no project words, except words the person used in the same message. The output is the question only.
+
+## Gap-first reflection (0.15.0)
+
+The Stop review (`hooks.review_bank`) no longer asks generic questions. It first needs a GAP in the reply: drift from the session charter, a claim without a check, a promise instead of doing, the person's words rephrased, a decision handed back that the agent could make, or a fix that misses the cause. The model must quote the exact span of the reply that shows it; the code checks the quote is really in the reply (no valid quote = no question). Only then is the gap mapped to a bank question (one per gap, at most 3 gaps). The output is the person's questions only.
+- Charter: `~/.claude/working-partner/sessions/<session_id>.charter.md` (goal, scope, out of scope, current step). No charter = no drift check.
+- The agent may answer instead of revising: a line starting `Considered:` that names the gap closes it. A second round happens only if a gap's quoted span is still in the revised reply unchanged (no model call in round 2).
+- Budget: `review_max_fire_share` (default 0.34). If fires per reply this session are over it, only drift and claim can fire.
+- Calibration: every fire logs gap type, quote and questions. `python3 scripts/review_calibrate.py [--session SID]` reads the log and transcripts and prints the hit rate (the person's next message pushes on the same gap) and fires per reply. Keep it on only at a hit rate of 0.70 or more and 0.33 fires per reply or less.
 
 ## Multi-step reflection (0.14.0)
 

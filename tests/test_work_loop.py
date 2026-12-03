@@ -15,7 +15,7 @@ class Env:
             self.write_queue(queue)
         c = {"hooks": {"work_loop": True}, "log_file": os.path.join(d, "log.jsonl")}
         if fake_review:
-            c["hooks"]["review_bank"] = True
+            c["hooks"]["review_bank"] = True; c["review_level"] = "sendback"
         c.update(cfg or {})
         with open(os.path.join(self.proj, ".claude", "working-partner.json"), "w") as f:
             json.dump(c, f)
@@ -25,7 +25,7 @@ class Env:
             os.makedirs(b)
             p = os.path.join(b, "claude")
             with open(p, "w") as f:
-                f.write("#!/bin/sh\necho '{\"result\": \"{\\\"picks\\\": [\\\"q01\\\"]}\"}'\n")
+                f.write("#!/bin/sh\necho '" + json.dumps({"result": json.dumps({"gaps": [{"type": "claim", "quote": "I finished the step and verified it", "pick": "q01", "strength": "sendback", "confidence": 5}]})}) + "'\n")
             os.chmod(p, 0o755)
             self.env["PATH"] = b + os.pathsep + self.env["PATH"]
         self.tr = os.path.join(d, "t.jsonl")
@@ -131,7 +131,8 @@ class T(unittest.TestCase):
             self.assertEqual(out["decision"], "block")
             self.assertNotIn("first open", out["reason"])
             self.assertIn("?", out["reason"])
-            self.assertIsNone(e.stop(active=True))  # revised reply may end: no ping-pong
+            e.transcript("Please work on the queue.", "Rewritten: the check ran, 5 of 5 passed, output above. " * 3)
+            self.assertIsNone(e.stop(active=True))  # revised reply (span gone) may end: no ping-pong
             # next real stop (new turn): review would run again; loop's state is clean
             e.transcript("Go on.", "ok")  # short reply: review skips (min chars)
             self.assertEqual(e.stop()["reason"], "- [ ] first open")
