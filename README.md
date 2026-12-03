@@ -35,54 +35,94 @@ claude --plugin-dir ./working-partner
 
 Or copy a single skill folder (for example `skills/ready-gate/`) into `~/.claude/skills/`.
 
-## Optional hooks (experimental, off by default)
+## Reflection hooks (optional, off by default)
 
-The skills only help when the agent remembers to use them. Two optional hooks run the method automatically, using a small model (default Haiku) as a judge that asks open questions and never answers.
+### What the hooks are for
 
-- **Input hook (before each answer).** For non-routine prompts it gives the agent a note of at most 6 lines: a phase (explore or exploit), the goal, and 1 to 3 open questions. Routine prompts ("thanks", "ok", slash commands) and prompts injected by the harness make no model call. Every question must serve the latest message; the judge never adds scope.
-- **Review hook (before the reply is final).** The judge reads the reply in the person's voice and gives PASS or one open question; on a question the hook blocks the stop once. Experimental: in our tests the end-of-turn review hurt (in a simulated multi-turn test, the skills alone beat skills plus review 8 to 2). The anchored input questions were about neutral. Turn on the input hook only if you want to try it; leave the review off unless you want to experiment.
+The skills only help when the agent remembers to use them. The hooks run the method for it. The agent questions itself in the person's voice: a small model reads the work and picks a question the person would ask. The output is only questions. It never answers for the agent and never adds scope. No question at all is a normal outcome: most routine turns get none.
 
-**Turn on.** Create `.claude/working-partner.json` in your project:
+### How the reflection works now
 
-```
-{ "hooks": { "input": true } }
-```
+The Stop hook `review_bank` (`hooks.review_bank`) reviews each finished reply.
 
-Add `"review": true` to enable the review hook too. Env var overrides: `WP_METHOD_INPUT=1`, `WP_METHOD_REVIEW=1`. Turn everything off with `WP_METHOD_ENABLED=0`, or disable the plugin.
+- **Pass first.** The model may say PASS. A pass ends the review with no output.
+- **Six gap types.** `drift` (away from the session charter), `claim` (a claim without a check), `promise` (a promise instead of doing), `rephrase` (the person's words rephrased), `handback` (a decision handed back that the agent could make), `cause` (a fix that misses the cause).
+- **Evidence rule.** For `claim`, `promise`, `rephrase` and `handback` the model must quote the exact span of the reply. The code checks that the quote is really in the reply. No valid quote, no question. For `drift` and `cause` the model gives a stated reason instead of a quote.
+- **Four strengths.** `shadow`: log only, nothing is shown. `note`: no block; the question is delivered with the person's next prompt. `ask`: one block whose reason is only the question. `sendback`: only for `drift` and `claim`; the reply may go back for a second round.
+- **Confidence caps the strength.** The model gives a confidence from 1 to 5. Defaults (`review_min_confidence`): note 2, ask 4, sendback 5.
+- **Per-gap ceiling (`review_gap_max`).** Applied last, after confidence and budget. Shipped default: claim `ask`, promise `note`, rephrase `note`, handback `note`, drift `shadow`, cause `shadow`. A missing type, or `{}`, means no ceiling. The level `review_level` (default `shadow`) caps every gap.
+- **Budget step-down.** If fires per reply in this session pass `review_max_fire_share` (default 0.34), strengths step down one level. Beyond twice the share they step down two levels. They never go off. No single bank question may take more than 40% of the fires, and a repeat of the last two fires is swapped for a fitting bank question.
+- **Session charter.** `~/.claude/working-partner/sessions/<session_id>.charter.md` holds the goal, scope, out of scope and current step. With no charter there is no drift check.
+- **"Considered:" line.** The agent may answer a question by writing one line, `Considered: <gap>, <why no change>`. The line must name the gap. It closes the gap. The `answer-a-reflection` skill teaches this: answer in at most 3 lines, or write the one line.
+- **Multi-round.** A reply may go back for up to `review_rounds` rounds (default 3). Round 2 and later make no model call. A gap stays only if its `sendback` quote is still in the revised reply, unchanged, and no `Considered:` line closes it. A picker reads the last `context_turns` turns (default 6) and the questions already asked this turn, and gives 0 to `review_max_picks` (default 3) questions: bank questions, or its own in the person's form (at most `max_new_words`, 14, and no project words except the person's own).
 
-**Cost and delay.** The input hook runs before the agent starts, so the first words of a non-routine answer come about 4 to 6 s later. Each small-model call costs roughly USD 0.0001 to 0.0012. With the defaults a non-routine turn makes one call. A blocking review adds a second call and one more agent reply, about 11 to 14 s in our tests.
+Turn on with `{ "hooks": { "review_bank": true } }` in `.claude/working-partner.json`. Also set `review_level` above `shadow` (`note`, `ask` or `sendback`), or nothing is shown. There is no env var for `review_bank`; `WP_METHOD_ENABLED=0` turns it off.
 
-**Safety.** Any error or timeout ends the hook with exit 0 and no output. The hooks send nothing outward except the `claude` CLI call to the small model, with no tools and an empty working folder. Obvious secrets (key-like strings, `password=...`) are masked before text goes to the model or the log. The log holds questions and timings, not prompts.
+### Question bank layers and the edit skill
 
-**Config.** Defaults live in `config/method.json`; `.claude/working-partner.json` overrides any key; env vars override both.
+The bank is built in layers, later wins: plugin default `question_bank.md` < user `~/.claude/working-partner/question_bank.md` < project `<project>/.claude/working-partner/question_bank.md` < files in config `question_bank_files`. Row format: `id | question | when | principle`. A row with an existing id overrides it. A line `-q04` removes q04. A line `# P:key | text` adds or overrides a principle. The `edit-question-bank` skill does this in plain words and shows the diff. The picker runs on `picker_model` (default `sonnet`).
 
-| Key | Env var | Default |
+### Per-session settings
+
+Order, later wins: plugin default < `.claude/working-partner.json` < the session file < env.
+
+- Session file: `~/.claude/working-partner/sessions/<session_id>.json`. Allowed keys: `picker_model`, `picker_effort` (`low`, `medium`, `high`, `xhigh`, `max`), `review_rounds` (0 turns the review off for this session), `review_max_picks`, `max_picks`, `context_turns`, `review_max_fire_share`, `review_min_confidence`, `review_level`, `review_gap_max`.
+- The charter sits next to it: `~/.claude/working-partner/sessions/<session_id>.charter.md`.
+- Env, for one process only: `WP_PICKER_MODEL`, `WP_PICKER_EFFORT`.
+- Other sessions are not touched. To undo, delete the file or the key.
+
+### Other hooks
+
+- **Input hook (`hooks.input`).** Runs before each non-routine answer. A small model picks one bank question (`max_picks`, default 1) and may write one new one. Routine prompts ("thanks", "ok", slash commands) and prompts injected by the harness make no model call.
+- **Old review hook (`hooks.review`).** The first, generic version of the end-of-turn review. Experimental. In a simulated multi-turn test the skills alone beat skills plus this review 8 to 2. Leave it off; use `review_bank` instead.
+- **Brief hook (`hooks.brief`).** Runs before a helper agent starts. It adds one or two of the person's own questions to the helper's brief.
+- **Context guard (`hooks.context_guard`).** When the context passes `threshold_share` (default 0.6 of `context_window_tokens`), and at each further `repeat_every_share` step (0.1), it tells the agent to write its handoff now.
+- **Work loop (`hooks.work_loop`, off).** A Stop hook that keeps the agent working through its own queue. When the agent would stop, the hook blocks and hands back the next open queue line, verbatim. Queue file (default `.claude/working-partner/QUEUE.md`): `- [ ] item` is open, `- [x] item` is done, `- [wait] item` waits on the person and is skipped. The agent marks items `[x]` as it finishes them. Turn on with `{ "hooks": { "work_loop": true } }`.
+  - **Kill switch:** create the file `.claude/working-partner/STOP` (`touch`). The next Stop ends normally. Also `"work_loop": false`, or `WP_METHOD_ENABLED=0`.
+  - **The loop lets the agent stop when:** the STOP file exists; the reply ends with a question; no `- [ ]` item is left; `max_loop_turns` (default 20 per session) is reached; or `no_progress_turns` (default 3) loop turns in a row changed no file, commit or queue line.
+  - **Order with the review:** one Stop process runs the review first, then the loop. If the review blocks, the loop does nothing that turn. Keys: `work_queue_file`, `stop_file`, `max_loop_turns`, `no_progress_turns`.
+
+**Cost and delay.** The input hook runs before the agent starts, so the first words of a non-routine answer come about 4 to 6 s later. Each small-model call costs roughly USD 0.0001 to 0.0012 on Haiku; the Sonnet picker costs more. A blocking review adds one more agent reply, about 11 to 14 s in our tests.
+
+**Safety.** Any error or timeout ends a hook with exit 0 and no output. The hooks send nothing outward except the `claude` CLI call to the small model, with no tools and an empty working folder. Obvious secrets (key-like strings, `password=...`) are masked before text goes to the model or the log. The log holds questions and timings, not prompts.
+
+**Config.** Defaults live in `config/method.json`. `.claude/working-partner.json` overrides any key. Env vars override both: `WP_METHOD_ENABLED=0` (everything off), `WP_METHOD_INPUT`, `WP_METHOD_REVIEW`, `WP_METHOD_BRIEF`, `WP_METHOD_CONTEXT_GUARD`, `WP_METHOD_MODEL`, `WP_METHOD_MIN_CHARS`, `WP_METHOD_MIN_REPLY_CHARS`, `WP_METHOD_MAX_BLOCKS`, `WP_METHOD_TIMEOUT_S`, `WP_METHOD_LOG`, `WP_METHOD_PROFILE`, `WP_METHOD_CORRECTIONS`, `WP_METHOD_EXAMPLES`. The log is `${CLAUDE_PLUGIN_DATA}/method_log.jsonl`.
+
+### How to judge if it works
+
+- **Calibrate.** `python3 scripts/review_calibrate.py [--session SID] [--log FILE] [--judge-model M] [--no-judge]` reads the hook log and the transcripts. It prints fires per reply and a blind pairwise judgement of the original reply against the revised one. It prints a distribution, not a pass rate.
+- **Replay.** `python3 scripts/review_replay.py <transcript.jsonl> [--charter FILE] [--since T] [--max-calls N]` replays a real session through the review at level `sendback`. A model stands in for the agent and writes the revision. A blind judge compares. The report is set against the bar.
+- **The bar.** All of these:
+  - fires at most 1 in 3 replies (0.33);
+  - at least 60% of judged fires are better;
+  - at most 1 in 6 is worse;
+  - drift introduced in at most 1 in 10;
+  - at least 20 judged fires, over more than one session;
+  - no one question for more than 40% of the fires.
+- **Not the target:** whether the person pushes on the same gap in their next message. That is a weak signal. The target is the blind judge's verdict on original against revised.
+
+**Current results (0.15.2, simulated, 113 reviewed replies).** The report is `review_replay_1203.md` in the author's notes.
+
+| Bar | Result | |
 |---|---|---|
-| `model` | `WP_METHOD_MODEL` | `haiku` |
-| `hooks.input`, `hooks.review` | `WP_METHOD_INPUT`, `WP_METHOD_REVIEW` | both off |
-| `min_chars`, `min_reply_chars` | `WP_METHOD_MIN_CHARS`, `WP_METHOD_MIN_REPLY_CHARS` | 40, 300 |
-| `always_patterns`, `skip_patterns` | | trigger phrases; "thanks", "ok", ... |
-| `max_blocks_per_session` | `WP_METHOD_MAX_BLOCKS` | 3 |
-| `rehearse_rounds` | `WP_METHOD_REHEARSE_ROUNDS` | 0 (experimental, lost in our tests) |
-| `skip_review_after_note` | `WP_METHOD_SKIP_REVIEW_AFTER_NOTE` | off |
-| `max_questions`, `examples_k`, `context_turns` | | 3, 3, 4 |
-| `profile_file`, `corrections_file`, `examples_file` | `WP_METHOD_PROFILE`, `WP_METHOD_CORRECTIONS`, `WP_METHOD_EXAMPLES` | the example files in this repo |
-| `log_file` | `WP_METHOD_LOG` | `${CLAUDE_PLUGIN_DATA}/method_log.jsonl` |
-| `timeout_s` | `WP_METHOD_TIMEOUT_S` | 20 |
+| fires per reply <= 0.33 | 0.13 (15 of 113) | pass |
+| better >= 60% | 10 of 15 | pass |
+| worse <= 1/6 | 5 of 15 | FAIL |
+| drift introduced <= 1/10 | 0 of 15 | pass |
+| judged fires >= 20 | 15 | FAIL |
+| one question <= 40% of fires | 3 of 15 | pass |
 
-## Work loop (experimental, off by default)
+All 7 `claim` fires were never worse (6 better). The 5 worse fires were `promise` (2 of 3), `rephrase` (2 of 6) and `handback` (1 of 1). This is why 0.15.3 caps those three at `note` by default.
 
-A Stop hook that keeps the agent working through its own queue instead of waiting for a cron tick. When the agent would stop, the hook blocks and hands back the next open queue line, verbatim.
+A second look at 19 fires from one live session, where the live agent wrote the real revisions (a different judge pass, with a fit label per fire): 11 of 19 revised replies were better and 8 were worse. 15 fires fit the gap and 4 were misfires. Of the 15 that fit, 11 were better and 4 worse. All 4 misfires were worse.
 
-**Queue file** (default `.claude/working-partner/QUEUE.md`): `- [ ] item` is open, `- [x] item` is done, `- [wait] item` waits on the person and is skipped. The agent marks items `[x]` as it finishes them.
+**What is not proven.**
+- The replay revisions are simulated by a model, not written by a live agent.
+- One judge model family graded them (Claude).
+- Under 20 judged fires in each run, and mostly one session. The drift check had only 3 messages with a charter and no fires.
+- The 0.15.3 ceilings were set after seeing these results and have no fresh run.
 
-**Turn on:** `{ "hooks": { "work_loop": true } }` in `.claude/working-partner.json`.
-
-**Kill switch:** create the file `.claude/working-partner/STOP` (`touch`). The next Stop ends normally. Also: `"work_loop": false`, or `WP_METHOD_ENABLED=0`.
-
-**The loop lets the agent stop when:** the STOP file exists; the reply ends with a question (the person must get it); no `- [ ]` item is left; `max_loop_turns` (default 20 per session) is reached; `no_progress_turns` (default 3) loop turns in a row changed no file, commit or queue line.
-
-**Order with the review hook.** One process runs both on Stop: the bank review first, then the loop. If the review blocks, the loop does nothing that turn, and the revised reply is allowed to end once. The loop only continues a chain that it started. Keys: `work_queue_file`, `stop_file`, `max_loop_turns`, `no_progress_turns`.
+Verdict: not ready to switch on by default. Claim reflection looks useful. The rest needs a longer run.
 
 ## Make it yours
 
@@ -110,7 +150,7 @@ None of the skills needs network access, payment, or permission to send messages
 
 - Single-prompt blind tests: answers written with the skills were preferred in most pairs by two judges from different model families.
 - Multi-turn simulated conversations: the person needed fewer corrections with the skills.
-- The hooks: no clear gain (see above).
+- The hooks: the old generic review hurt in simulation. The gap-first review passes four of six bars in a simulated replay and fails two (see "How to judge if it works"). Not proven.
 
 These are simulated tests, not a proof.
 
@@ -121,35 +161,16 @@ These are simulated tests, not a proof.
 - Shaped with one working relationship and tested on synthetic tasks. Try it on non-sensitive work first.
 - Examples about a person's needs are examples to learn per person, not universal rules.
 
+## Changelog
+
+- **0.15.3**: `review_gap_max`, a per-gap strength ceiling (shipped default: claim ask, promise/rephrase/handback note, drift/cause shadow), also settable per session.
+- **0.15.2**: claim questions vary (no repeat of the last two fires, 40% cap per question). New skill `answer-a-reflection`. `scripts/review_replay.py` merges runs and reports against the bar.
+- **0.15.1**: `scripts/review_replay.py` added: replay a real session, simulated revision, blind judge.
+- **0.15.0**: gap-first reflection: pass first, quote for text faults, reason for drift and cause, four strengths, session charter, `Considered:` line, budget step-down, blind calibration.
+- **0.14.0**: multi-round review (`review_rounds`), per-session picker model and effort.
+- **0.13.0**: question bank layers (default, user, project, extra files) and the `edit-question-bank` skill.
+- Work loop: Stop hook that works through a queue file, with a STOP-file kill switch (off by default).
+
 ## License
 
 Apache-2.0. See LICENSE and NOTICE.
-
-## Question bank layers (0.13.0)
-
-The hooks that ask the person's own questions read a bank built in layers, later wins:
-plugin default `question_bank.md` < user `~/.claude/working-partner/question_bank.md` < project `<project>/.claude/working-partner/question_bank.md` < files in config `question_bank_files`.
-Same row format (`id | question | when | principle`). A row with an existing id overrides it. A line `-q04` removes q04. A line `# P:key | text` adds or overrides a principle. The `edit-question-bank` skill does this in plain words and shows the diff.
-
-The picker runs on `picker_model` (default `sonnet`), gives at most `max_picks` (default 1) question per turn, and may write one new question aimed at what the agent is missing in this turn. A new question must be short and carry no project words, except words the person used in the same message. The output is the question only.
-
-## Gap-first reflection (0.15.0)
-
-The Stop review (`hooks.review_bank`) no longer asks generic questions. It first needs a GAP in the reply: drift from the session charter, a claim without a check, a promise instead of doing, the person's words rephrased, a decision handed back that the agent could make, or a fix that misses the cause. The model must quote the exact span of the reply that shows it; the code checks the quote is really in the reply (no valid quote = no question). Only then is the gap mapped to a bank question (one per gap, at most 3 gaps). The output is the person's questions only.
-- Charter: `~/.claude/working-partner/sessions/<session_id>.charter.md` (goal, scope, out of scope, current step). No charter = no drift check.
-- The agent may answer instead of revising: a line starting `Considered:` that names the gap closes it. A second round happens only if a gap's quoted span is still in the revised reply unchanged (no model call in round 2).
-- Budget: `review_max_fire_share` (default 0.34). If fires per reply this session are over it, only drift and claim can fire.
-- Calibration: every fire logs gap type, quote and questions. `python3 scripts/review_calibrate.py [--session SID]` reads the log and transcripts and prints the hit rate (the person's next message pushes on the same gap) and fires per reply. Keep it on only at a hit rate of 0.70 or more and 0.33 fires per reply or less.
-
-## Multi-step reflection (0.14.0)
-
-The Stop review (`hooks.review_bank`) may send a reply back for up to `review_rounds` (default 3) rounds per reply. Each round the picker reads the revised reply, the last `context_turns` (default 6) turns and the questions already asked this turn, and gives 0 to `review_max_picks` (default 3) questions: bank questions and/or its own in the person's form. Zero questions ends the review; most routine turns need none. The hook output is the questions only.
-`max_picks` (default 1) still limits the input hook. `picker_model` and `picker_effort` (`claude --effort`: low, medium, high, xhigh, max; empty = CLI default) are set per session in `~/.claude/working-partner/sessions/<session_id>.json` (also `review_rounds`, `review_max_picks`, `max_picks`, `context_turns`), or per process with env `WP_PICKER_MODEL` / `WP_PICKER_EFFORT`. See the `edit-question-bank` skill.
-
-## 0.15.2
-- Claim questions vary: the review is told which questions already fired this session, and code swaps a repeat (last two fires) or any question that would pass 40% of a run for a fitting bank question.
-- New skill `answer-a-reflection`: answer a reflection in at most 3 lines, or one `Considered: <gap>, <why no change>` line; never a closing summary or new plan.
-- `scripts/review_replay.py` replays a real session through the review (simulated revision, blind judge, report against the bar).
-
-## 0.15.3
-- `review_gap_max` (config, also per session like `review_level`): a ceiling per gap type, applied after confidence and budget. Shipped default: claim ask, promise note, rephrase note, handback note, drift shadow, cause shadow. A missing type or `{}` means no ceiling.
