@@ -3,8 +3,12 @@
   "hooks": {
     "input": false,
     "review": false,
-    "brief": false
+    "brief": false,
+    "context_guard": false
   },
+  "context_window_tokens": 1000000,
+  "threshold_share": 0.6,
+  "repeat_every_share": 0.1,
   "min_chars": 40,
   "min_reply_chars": 300,
   "always_patterns": [

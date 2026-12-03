@@ -7,7 +7,7 @@
       "name": "working-partner",
       "source": "./",
       "description": "Five skills for an AI agent that works for a person: decisions with a pick, pushback handled from the record, evidence for 'done', teaching by discovery, and verified delegation.",
-      "version": "0.8.0"
+      "version": "0.9.0"
     }
   ]
 }
