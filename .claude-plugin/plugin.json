@@ -1,7 +1,7 @@
 {
   "name": "working-partner",
   "description": "Five skills for an AI agent that works for a person: bring one decision at a time with a pick, handle pushback by checking the record, tie 'done' and status to evidence, teach so the reader finds the answer, and delegate to helper agents with data limits and verification. Optional hooks (off by default) ask a small model for open questions before each non-routine answer.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "author": {
     "name": "contributors"
   },

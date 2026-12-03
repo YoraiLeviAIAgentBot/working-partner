@@ -313,3 +313,11 @@ def save_state(cfg, sid, st):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f:
         json.dump(st, f)
+
+
+def recent_picks(cfg, sid, n):
+    """Bank ids picked in this session's last n bank turns."""
+    out = []
+    for row in [r for r in read_log(cfg) if r.get("session") == sid and r.get("mode") == "bank"][-n:]:
+        out += row.get("picks") or []
+    return out

@@ -34,7 +34,8 @@ def main(inp):
         return None
     n_prev, phases = wp.session_history(cfg, sid)
     base = {"hook": "input", "session": sid, "prompt_id": inp.get("prompt_id"), "turn": n_prev + 1}
-    if is_routine(cfg, prompt):
+    if is_routine(cfg, prompt) and not (cfg.get("input_mode") == "bank" and (prompt or "").strip()
+                                        and not (prompt or "").strip().startswith("/")):
         wp.log(cfg, dict(base, skipped="routine", injected=False))
         return None
     turns = wp.transcript_turns(inp.get("transcript_path"), int(cfg.get("context_turns", 4)))
@@ -98,8 +99,10 @@ COMMON = set("that this what with your have would about there their think thinki
 def bank_note(cfg, base, prompt, turns):
     bank = load_bank(cfg)
     ids = {b[0]: b for b in bank}
+    recent = wp.recent_picks(cfg, base.get("session"), int(cfg.get("recent_turns", 4)))
     body = ("Bank:\n" + "\n".join(" | ".join(b) for b in bank) + "\n\nRecent conversation:\n"
-            + wp.format_turns(turns) + "\n\nThe person's LATEST message:\n" + wp.scrub(prompt)[:3000])
+            + wp.format_turns(turns) + "\n\nThe person's LATEST message:\n" + wp.scrub(prompt)[:3000]
+            + "\n\nPicked on recent turns (do not pick again unless nothing else fits): " + (", ".join(recent) or "none"))
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bank_primer.md")) as f:
         system = f.read()
     text, cost, ms, err = wp.ask_model(cfg, system, body)
@@ -124,9 +127,10 @@ def bank_note(cfg, base, prompt, turns):
                      skipped=None if qs else ("no_picks" if text else "error")))
     if not qs:
         return None
-    note = ("The person's own questions, picked for this moment. Ask them of yourself and answer them in your "
-            "work before you reply. You may show them and say in one line what they changed:\n"
-            + "\n".join("- " + q for q in qs))
+    note = ("He is asking you this now, in his own words, as if he had just typed it:\n"
+            + "\n".join('- "' + q + '"' for q in qs)
+            + "\nAct on it the way you would if he had sent it: go back over your work and your planned reply, "
+              "find what it exposes, change the work, then answer. If it exposes nothing, say nothing about it.")
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}
 
 

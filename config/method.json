@@ -23,7 +23,8 @@
   ],
   "system_prompt_patterns": [
     "^\\s*<(task-notification|system-reminder|teammate-message|scheduled-task|cross-session-message|local-command-stdout|local-command-caveat|command-name|bash-stdout|bash-input)\\b",
-    "^\\s*<[a-z][a-z0-9_-]*>[\\s\\S]*</[a-z][a-z0-9_-]*>\\s*$"
+    "^\\s*<[a-z][a-z0-9_-]*>[\\s\\S]*</[a-z][a-z0-9_-]*>\\s*$",
+    "^\\s*(Another Claude session sent a message|<agent-message\\b)"
   ],
   "context_turns": 4,
   "max_blocks_per_session": 3,
@@ -40,5 +41,6 @@
   "input_mode": "bank",
   "question_bank_file": "${CLAUDE_PLUGIN_ROOT}/question_bank.md",
   "max_picks": 2,
-  "max_new_words": 14
+  "max_new_words": 14,
+  "recent_turns": 4
 }
