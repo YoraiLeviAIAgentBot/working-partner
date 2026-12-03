@@ -1,6 +1,6 @@
 # working-partner
 
-Seven skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.16.0, Apache-2.0.
+Seven skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.17.0, Apache-2.0.
 
 ## The skills
 
@@ -79,6 +79,7 @@ Order, later wins: plugin default < `.claude/working-partner.json` < the session
 ### Other hooks
 
 - **Input hook (`hooks.input`).** Runs before each non-routine answer. A small model picks one bank question (`max_picks`, default 1) and may write one new one. Routine prompts ("thanks", "ok", slash commands) and prompts injected by the harness make no model call.
+- **Session charter (`hooks.charter`, 0.17.0, off by default).** Writes and keeps `~/.claude/working-partner/sessions/<session_id>.charter.md` (Goal, Scope with the person's own words, Out of scope, Current step), the file the drift check in the review reads. On the first substantive real message (at least `charter_min_chars`, default 50; not a system prompt) a model (`picker_model`) drafts it from the last `charter_messages` (5) real messages and marks it `draft (auto)`; if the messages state no goal it writes nothing and tries again later. On later substantive messages a short check (`charter_check_model`, default haiku) asks whether the message changes the goal or scope; only then is an auto charter rewritten, with a dated `History:` line holding the old goal. A charter without the `draft (auto)` mark (written by hand) is never changed; at most a `suggested update:` line is appended. Total time cap `charter_timeout_s` (25): on timeout nothing changes. Silent, except one context line "Session charter updated: <path>" when the file changes. `WP_SESSIONS_DIR` moves the sessions folder (tests).
 - **Old review hook (`hooks.review`).** The first, generic version of the end-of-turn review. Experimental. In a simulated multi-turn test the skills alone beat skills plus this review 8 to 2. Leave it off; use `review_bank` instead.
 - **Brief hook (`hooks.brief`).** Runs before a helper agent starts. It adds one or two of the person's own questions to the helper's brief.
 - **Context guard (`hooks.context_guard`).** When the context passes `threshold_share` (default 0.6 of `context_window_tokens`), and at each further `repeat_every_share` step (0.1), it tells the agent to write its handoff now.
@@ -168,6 +169,7 @@ These are simulated tests, not a proof.
 
 ## Changelog
 
+- **0.17.0**: `hooks.charter` (`scripts/charter.py`): automatic session charter for the drift check; `WP_SESSIONS_DIR`.
 - **0.16.0**: trigger question (`worth`) before gap mapping; `review_gap_max` default claim `ask`, rest `shadow`; `answer-a-reflection` needs no justification and never expands work; pass audit (`review_pass_audit_n`); `review_calibrate.py --compare`.
 - **0.15.3**: `review_gap_max`, a per-gap strength ceiling (shipped default: claim ask, promise/rephrase/handback note, drift/cause shadow), also settable per session.
 - **0.15.2**: claim questions vary (no repeat of the last two fires, 40% cap per question). New skill `answer-a-reflection`. `scripts/review_replay.py` merges runs and reports against the bar.

@@ -72,7 +72,8 @@ def load_config():
 
 def session_file(sid):
     safe = re.sub(r"[^A-Za-z0-9_-]", "", sid or "")[:64]
-    return os.path.join(os.path.expanduser("~/.claude/working-partner/sessions"), safe + ".json") if safe else None
+    base = os.environ.get("WP_SESSIONS_DIR") or os.path.expanduser("~/.claude/working-partner/sessions")
+    return os.path.join(base, safe + ".json") if safe else None
 
 
 def apply_session(cfg, sid):

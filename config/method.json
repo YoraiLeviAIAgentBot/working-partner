@@ -6,7 +6,8 @@
     "brief": false,
     "context_guard": false,
     "review_bank": false,
-    "work_loop": false
+    "work_loop": false,
+    "charter": false
   },
   "context_window_tokens": 1000000,
   "threshold_share": 0.6,
@@ -68,5 +69,9 @@
   "max_loop_turns": 20,
   "no_progress_turns": 3,
   "work_queue_file": "",
-  "stop_file": ""
+  "stop_file": "",
+  "charter_timeout_s": 25,
+  "charter_min_chars": 50,
+  "charter_check_model": "haiku",
+  "charter_messages": 5
 }
