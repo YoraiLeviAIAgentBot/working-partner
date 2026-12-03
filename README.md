@@ -1,6 +1,6 @@
 # working-partner
 
-Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.0, Apache-2.0.
+Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.1, Apache-2.0.
 
 ## The skills
 
