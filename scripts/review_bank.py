@@ -32,6 +32,9 @@ def main(inp):
     st = wp.load_state(cfg, sid)
     if st.get("review_bank_blocks", 0) >= int(cfg.get("review_bank_max", 20)):
         return None
+    raw = wp.last_user_raw(inp.get("transcript_path"))
+    if not raw or raw.lstrip().startswith("<") or wp.is_system_prompt(cfg, raw):
+        return None  # the turn answered a tick, a helper report or a hook message, not him
     msg, reply = reply_and_ask(inp.get("transcript_path"))
     if not reply or wp.is_system_prompt(cfg, msg) or len(reply) < int(cfg.get("review_bank_min_chars", 120)):
         return None
