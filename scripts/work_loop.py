@@ -114,6 +114,8 @@ def status_line(cfg, sid):
     if not rows or time.time() - time.mktime(time.strptime(rows[-1].get("ts", "")[:19], "%Y-%m-%dT%H:%M:%S")) > 120:
         return "reflection: not run on this reply"
     r = rows[-1]
+    if r.get("skipped"):
+        return "reflection: skipped (%s)" % r["skipped"]
     g = (r.get("gaps") or [{}])[0]
     if r.get("fired") or r.get("blocked"):
         return "reflection: asked \"%s\" (%s)" % ((g.get("question") or "")[:90], g.get("type", "gap"))

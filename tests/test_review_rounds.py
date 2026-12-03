@@ -77,12 +77,12 @@ class GapMax(unittest.TestCase):
         sys.path.insert(0, os.path.join(ROOT, "scripts"))
         import review_bank as rb, wp_common as wpc
         cfg = wpc.load_config()
-        self.assertEqual(cfg["review_gap_max"], {"claim": "ask", "promise": "shadow", "rephrase": "shadow", "handback": "shadow", "drift": "shadow", "cause": "shadow"})
+        self.assertEqual(cfg["review_gap_max"], {"claim": "ask", "promise": "ask", "rephrase": "ask", "handback": "ask", "drift": "ask", "cause": "ask", "other": "ask"})
         self.assertEqual(cfg["review_pass_audit_n"], 10)
         cfg["review_level"] = "sendback"
-        self.assertEqual(rb.grade(cfg, {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "shadow")
+        self.assertEqual(rb.grade(cfg, {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "ask")  # would push = ask
         self.assertEqual(rb.grade(cfg, {"type": "claim", "confidence": 5, "strength": "sendback"}, 0)[0], "ask")
-        self.assertEqual(rb.grade(cfg, {"type": "drift", "confidence": 5, "strength": "sendback"}, 0)[0], "shadow")
+        self.assertEqual(rb.grade(cfg, {"type": "drift", "confidence": 5, "strength": "sendback"}, 0)[0], "ask")
         self.assertEqual(rb.grade(dict(cfg, review_gap_max={"promise": "ask"}), {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "ask")
         self.assertEqual(rb.grade(dict(cfg, review_gap_max={}), {"type": "claim", "confidence": 5, "strength": "sendback"}, 0)[0], "sendback")
         self.assertIn("review_gap_max", wpc.SESSION_KEYS)
@@ -92,8 +92,8 @@ class T(unittest.TestCase):
     def test_quote_must_be_substring_else_no_fire(self):
         with tempfile.TemporaryDirectory() as d:
             e = Env(d, [{"gaps": [gap("claim", "this span is not in the reply at all")]}])
-            self.assertIsNone(e.stop())
-            self.assertEqual(json.loads(open(os.path.join(d, "log.jsonl")).readline())["gaps"], [])
+            self.assertIsNotNone(e.stop())  # 0.18.0: a quote is optional evidence; one not in the reply is dropped, the question stays
+            self.assertEqual(json.loads(open(os.path.join(d, "log.jsonl")).readline())["gaps"][0]["quote"], "")
 
     def test_valid_quote_fires_with_bank_question_only(self):
         with tempfile.TemporaryDirectory() as d:
@@ -156,8 +156,8 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             e = Env(d, [{"gaps": [gap("drift", span, "q01")]}])
             e.lines.pop(); e.say("assistant", off)
-            self.assertIsNone(e.stop())
-            self.assertIn("(none: do not report drift)", e.stdin(1))
+            self.assertIsNotNone(e.stop())  # 0.18.0: drift is only a label; no charter does not stop a question
+            self.assertIn("(none)", e.stdin(1))
 
     def test_budget_steps_strengths_down_never_off(self):
         sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -264,8 +264,10 @@ class T(unittest.TestCase):
 
     def test_primer_and_skill_carry_trigger_and_no_expansion(self):
         pr = open(os.path.join(ROOT, "scripts", "review_primer.md")).read()
-        self.assertIn("concrete, in-scope improvement to this reply worth another turn right now", pr)
-        self.assertLess(pr.index("worth another turn"), pr.index("A gap is one of exactly six types"))
+        self.assertIn("what will he think, and would he push? If yes, which of his questions would he send?", pr)
+        self.assertLess(pr.index("would he push"), pr.index("His standing rules"))
+        for rule in ("Answer his actual question first", "His decision comes first", "Do what can be done now", "No internal jargon", "says how it was checked", "SESSION CHARTER"):
+            self.assertIn(rule, pr)
         sk = open(os.path.join(ROOT, "skills", "answer-a-reflection", "SKILL.md")).read()
         self.assertIn("needs no justification", sk)
         self.assertIn("never expands what work is authorized", sk)
@@ -283,11 +285,7 @@ class T(unittest.TestCase):
             e.lines.pop(); e.say("assistant", off)
             self.assertIsNotNone(e.stop())
         with tempfile.TemporaryDirectory() as d:
-            e = Env(d, [{"gaps": [gap("drift", "", "q01", why="")]}])  # no reason, no quote: nothing
-            e.charter("Scope: only plugin hooks."); e.lines.pop(); e.say("assistant", off)
-            self.assertIsNone(e.stop())
-        with tempfile.TemporaryDirectory() as d:
-            self.assertIsNone(Env(d, [{"gaps": [gap("claim", "", why="claims done with no check at all here")]}]).stop())
+            self.assertIsNotNone(Env(d, [{"gaps": [gap("claim", "", why="claims done with no check at all here")]}]).stop())  # no quote needed
 
     def test_no_review_when_block_not_ours(self):
         with tempfile.TemporaryDirectory() as d:
@@ -308,6 +306,58 @@ class Session(unittest.TestCase):
             self.assertIn("--model sonnet", b); self.assertNotIn("--effort", b)
             e.stop(sid="sB", env={"WP_PICKER_MODEL": "haiku", "WP_PICKER_EFFORT": "low"})
             self.assertIn("--model haiku", e.args(3)); self.assertIn("--effort low", e.args(3))
+
+
+class HisQuestion(unittest.TestCase):
+    """0.18.0: the decision is "would he push"; output is pass or his questions; skipped replies leave a row."""
+    def rows(self, d):
+        return [json.loads(l) for l in open(os.path.join(d, "log.jsonl"))]
+
+    def test_push_true_asks_his_question_with_logged_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [{"push": True, "thinks": "he gets a decision back", "questions": [
+                {"pick": "q06", "label": "handback", "strength": "ask", "confidence": 4, "why": "hands him a choice it can make"}]}])
+            out = e.stop()
+            self.assertEqual(out["reason"], "Do I need to answer or do you know the answer already?")
+            row = self.rows(d)[0]
+            self.assertEqual((row["thinks"], row["gaps"][0]["type"], row["gaps"][0]["why"]), ("he gets a decision back", "handback", "hands him a choice it can make"))
+            self.assertNotIn("hands him", out["reason"])
+
+    def test_push_false_passes_and_unknown_label_is_other(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(Env(d, [{"push": False, "thinks": "fine", "questions": []}]).stop())
+            self.assertFalse(self.rows(d)[0]["fired"])
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [{"push": True, "questions": [{"question": "Is that what I asked for?", "label": "whatever"}]}])
+            self.assertIsNotNone(e.stop())
+            self.assertEqual(self.rows(d)[0]["gaps"][0]["type"], "other")
+
+    def test_prompt_carries_the_decision_and_primer_leads_with_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [{"push": False, "questions": []}]); e.stop()
+            self.assertIn("would he push", e.stdin(1)); self.assertIn("what will he think", e.stdin(1))
+
+    def test_cap_counts_fired_turns_and_a_skip_leaves_a_row(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [{"push": True, "questions": [{"pick": "q06", "why": "x"}]}] * 2, cfg={"review_bank_max": 1})
+            self.assertIsNotNone(e.stop())
+            e.lines.pop(); e.say("assistant", REPLY + " again")
+            self.assertIsNone(e.stop())  # second turn: session cap reached
+            last = self.rows(d)[-1]
+            self.assertEqual(last["skipped"], "session_cap")
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [])
+            e.lines.pop(); e.say("assistant", "ok")
+            self.assertIsNone(e.stop())
+            self.assertEqual(self.rows(d)[-1]["skipped"], "too_short")
+
+    def test_blocks_of_one_turn_do_not_use_up_the_session_cap(self):
+        with tempfile.TemporaryDirectory() as d:
+            e = Env(d, [{"push": True, "questions": [{"pick": "q06", "why": "x", "strength": "sendback", "confidence": 5, "label": "claim", "quote": Q1}]}], cfg={"review_bank_max": 2})
+            self.assertIsNotNone(e.stop())
+            self.assertIsNotNone(e.stop(active=True))  # round 2 (span unchanged): still a block, still one fired turn
+            self.assertEqual(json.load(open([os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if r.endswith("state")][0]))["review_fires"], 1)
 
 
 if __name__ == "__main__":
