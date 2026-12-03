@@ -212,9 +212,9 @@ def main(inp):
         return None
     if not active:
         raw = re.sub(r"(?s)^\s*(<(local-command-caveat|command-name|command-message|command-args|local-command-stdout)>.*?</\2>\s*)+", "", wp.last_user_raw(inp.get("transcript_path")))  # his text typed right after a slash command arrives behind its tags
-        if not raw or raw.lstrip().startswith("<") or wp.is_system_prompt(cfg, raw):
+        if not raw or re.match(r"\s*(Autonomy tick|Stop hook feedback)", raw):
             skip(cfg, sid, "not_his_message", raw)
-            return None  # the turn answered a tick, a helper report or a hook message, not him
+            return None  # self-wake ticks and hook turns only: a reply to a helper report is still read by him, so it is reviewed
     msg, reply, ctx = split_turns(cfg, inp.get("transcript_path"))
     if not reply or not msg or len(reply) < int(cfg.get("review_bank_min_chars", 120)):
         st["review_turn"] = rt
