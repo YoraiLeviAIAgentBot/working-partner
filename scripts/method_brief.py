@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wp_common as wp
 import method_input as mi
 
-MARK = "The manager asks you these now, in his own words"
+MARK = "The manager asks"
 
 
 def main(inp):
@@ -39,8 +39,7 @@ def main(inp):
     if not picks:
         return None
     qs = " and ".join('"%s"' % ids[p][1] for p in picks)
-    ti["prompt"] = (brief + "\n\n" + MARK + ": " + qs + ". Act on them while you work: if one exposes something, "
-                    "change the work. In your report, one line on what they changed, or nothing if they changed nothing.")
+    ti["prompt"] = brief + "\n\n" + MARK + ": " + qs
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": ti}}
 
 

@@ -129,10 +129,7 @@ def bank_note(cfg, base, prompt, turns):
                      skipped=None if qs else ("no_picks" if text else "error")))
     if not qs:
         return None
-    note = ("He is asking you this now, in his own words, as if he had just typed it:\n"
-            + "\n".join('- "' + q + '"' for q in qs)
-            + "\nAct on it the way you would if he had sent it: go back over your work and your planned reply, "
-              "find what it exposes, change the work, then answer. If it exposes nothing, say nothing about it.")
+    note = "\n".join('"%s"' % q for q in qs)  # his questions only, no instructions (his 12-03 ask)
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}
 
 
