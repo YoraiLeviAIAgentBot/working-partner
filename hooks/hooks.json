@@ -27,7 +27,7 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/review_bank.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/work_loop.py\"",
             "timeout": 60
           }
         ]

@@ -1,6 +1,6 @@
 # working-partner
 
-Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.6.0, Apache-2.0.
+Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.11.0, Apache-2.0.
 
 ## The skills
 
@@ -70,6 +70,20 @@ Add `"review": true` to enable the review hook too. Env var overrides: `WP_METHO
 | `log_file` | `WP_METHOD_LOG` | `${CLAUDE_PLUGIN_DATA}/method_log.jsonl` |
 | `timeout_s` | `WP_METHOD_TIMEOUT_S` | 20 |
 
+## Work loop (experimental, off by default)
+
+A Stop hook that keeps the agent working through its own queue instead of waiting for a cron tick. When the agent would stop, the hook blocks and hands back the next open queue line, verbatim.
+
+**Queue file** (default `.claude/working-partner/QUEUE.md`): `- [ ] item` is open, `- [x] item` is done, `- [wait] item` waits on the person and is skipped. The agent marks items `[x]` as it finishes them.
+
+**Turn on:** `{ "hooks": { "work_loop": true } }` in `.claude/working-partner.json`.
+
+**Kill switch:** create the file `.claude/working-partner/STOP` (`touch`). The next Stop ends normally. Also: `"work_loop": false`, or `WP_METHOD_ENABLED=0`.
+
+**The loop lets the agent stop when:** the STOP file exists; the reply ends with a question (the person must get it); no `- [ ]` item is left; `max_loop_turns` (default 20 per session) is reached; `no_progress_turns` (default 3) loop turns in a row changed no file, commit or queue line.
+
+**Order with the review hook.** One process runs both on Stop: the bank review first, then the loop. If the review blocks, the loop does nothing that turn, and the revised reply is allowed to end once. The loop only continues a chain that it started. Keys: `work_queue_file`, `stop_file`, `max_loop_turns`, `no_progress_turns`.
+
 ## Make it yours
 
 The hooks ground the judge in three files. Replace the examples with the person's own:
@@ -110,3 +124,11 @@ These are simulated tests, not a proof.
 ## License
 
 Apache-2.0. See LICENSE and NOTICE.
+
+## Question bank layers (0.11.0)
+
+The hooks that ask the person's own questions read a bank built in layers, later wins:
+plugin default `question_bank.md` < user `~/.claude/working-partner/question_bank.md` < project `<project>/.claude/working-partner/question_bank.md` < files in config `question_bank_files`.
+Same row format (`id | question | when | principle`). A row with an existing id overrides it. A line `-q04` removes q04. A line `# P:key | text` adds or overrides a principle. The `edit-question-bank` skill does this in plain words and shows the diff.
+
+The picker runs on `picker_model` (default `sonnet`), gives at most `max_picks` (default 1) question per turn, and may write one new question aimed at what the agent is missing in this turn. A new question must be short and carry no project words, except words the person used in the same message. The output is the question only.

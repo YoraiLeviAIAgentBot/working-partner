@@ -5,7 +5,8 @@
     "review": false,
     "brief": false,
     "context_guard": false,
-    "review_bank": false
+    "review_bank": false,
+    "work_loop": false
   },
   "context_window_tokens": 1000000,
   "threshold_share": 0.6,
@@ -46,10 +47,17 @@
   "timeout_s": 20,
   "input_mode": "bank",
   "question_bank_file": "${CLAUDE_PLUGIN_ROOT}/question_bank.md",
-  "max_picks": 2,
+  "max_picks": 1,
+  "picker_model": "sonnet",
+  "picker_timeout_s": 40,
+  "question_bank_files": [],
   "max_new_words": 14,
   "recent_turns": 4,
   "review_bank_model": "sonnet",
   "review_bank_max": 20,
-  "review_bank_min_chars": 120
+  "review_bank_min_chars": 120,
+  "max_loop_turns": 20,
+  "no_progress_turns": 3,
+  "work_queue_file": "",
+  "stop_file": ""
 }
