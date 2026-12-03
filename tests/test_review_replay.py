@@ -74,7 +74,7 @@ class T(unittest.TestCase):
     def test_bar_and_merge(self):
         g = {"type": "claim", "strength": "ask", "quote": "q", "question": "?"}
         fire = {"msg": "m", "reply": "r", "next": "", "reviewed": True, "fired": True, "gaps": [g], "rating": "worse", "questions": "same?"}
-        d = rr.merge([{"results": [fire, fire], "calls": 2}, {"results": [fire], "calls": 3}])
+        d = rr.merge([{"results": [dict(fire, msg="a"), dict(fire, msg="b")], "calls": 2}, {"results": [dict(fire, msg="c"), dict(fire, msg="a")], "calls": 3}])  # the repeat of "a" counts once
         self.assertEqual((len(d["results"]), d["calls"]), (3, 5))
         t = "\n".join(rr.bar(rr.summarize(d), d["results"]))
         self.assertIn("one question <= 40% of fires | 3 of 3 | FAIL", t)
