@@ -1,6 +1,6 @@
 # working-partner
 
-Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.3, Apache-2.0.
+Seven skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.3, Apache-2.0.
 
 ## The skills
 
@@ -9,6 +9,8 @@ Five skills for an AI agent that works for a person: an assistant, a coordinator
 - **ready-gate**: fires on any "done", "ready" or status answer. Tie each claim to evidence, scaled to the stakes. Each claim ends as "confirmed ready", "failed a named check" or "unverified; don't rely on it yet".
 - **teach-by-discovery**: fires when you build a lesson, a deck or an explainer. The reader finds the answer before it is named (full mode), or you write a direct, easy-to-change draft for short pieces.
 - **delegate-and-verify**: fires when you hand work to helper agents. Brief within a data boundary, keep blind reviewers blind, name models only from run evidence, check every wait, and read helper output before passing it on.
+- **answer-a-reflection**: fires when a reflection hook sends the agent a question. Answer in at most 3 lines, or one `Considered: <gap>, <why no change>` line; never a closing summary or a new plan.
+- **edit-question-bank**: adds, removes or overrides questions and principles in the user's or project's bank, and sets the reflection model, effort and level for one session.
 
 ## Shared rules
 
@@ -114,7 +116,7 @@ Order, later wins: plugin default < `.claude/working-partner.json` < the session
 
 All 7 `claim` fires were never worse (6 better). The 5 worse fires were `promise` (2 of 3), `rephrase` (2 of 6) and `handback` (1 of 1). This is why 0.15.3 caps those three at `note` by default.
 
-A second look at 19 fires from one live session, where the live agent wrote the real revisions (a different judge pass, with a fit label per fire): 11 of 19 revised replies were better and 8 were worse. 15 fires fit the gap and 4 were misfires. Of the 15 that fit, 11 were better and 4 worse. All 4 misfires were worse.
+A second look at 19 fires from one live session under the older 0.14 review (the live agent wrote the real revisions; judged blind by Sonnet, original vs original plus revision): 11 of 19 revised replies were better and 8 were worse. 15 fires fit the gap and 4 were misfires. Of the 15 that fit, 11 were better and 4 worse. All 4 misfires were worse.
 
 **What is not proven.**
 - The replay revisions are simulated by a model, not written by a live agent.
