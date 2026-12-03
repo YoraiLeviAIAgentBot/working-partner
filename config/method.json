@@ -4,7 +4,8 @@
     "input": false,
     "review": false,
     "brief": false,
-    "context_guard": false
+    "context_guard": false,
+    "review_bank": false
   },
   "context_window_tokens": 1000000,
   "threshold_share": 0.6,
@@ -47,5 +48,8 @@
   "question_bank_file": "${CLAUDE_PLUGIN_ROOT}/question_bank.md",
   "max_picks": 2,
   "max_new_words": 14,
-  "recent_turns": 4
+  "recent_turns": 4,
+  "review_bank_model": "sonnet",
+  "review_bank_max": 20,
+  "review_bank_min_chars": 120
 }

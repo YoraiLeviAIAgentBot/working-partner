@@ -24,6 +24,11 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/method_review.py\"",
             "timeout": 45
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/review_bank.py\"",
+            "timeout": 60
           }
         ]
       }
