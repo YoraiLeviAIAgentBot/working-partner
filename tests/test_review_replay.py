@@ -67,6 +67,18 @@ class T(unittest.TestCase):
         self.assertEqual((s["messages"], s["reviewed"], s["fired"], s["dist"]["clearly better"], len(s["missed"])), (3, 2, 1, 1, 1))
         self.assertIn("0.50 per reply", rr.report_md(data))
 
+    def test_revise_system_carries_live_rule(self):
+        self.assertIn("at most 3 lines", rr.revise_system())
+        self.assertIn("Considered:", rr.revise_system())
+
+    def test_bar_and_merge(self):
+        g = {"type": "claim", "strength": "ask", "quote": "q", "question": "?"}
+        fire = {"msg": "m", "reply": "r", "next": "", "reviewed": True, "fired": True, "gaps": [g], "rating": "worse", "questions": "same?"}
+        d = rr.merge([{"results": [fire, fire], "calls": 2}, {"results": [fire], "calls": 3}])
+        self.assertEqual((len(d["results"]), d["calls"]), (3, 5))
+        t = "\n".join(rr.bar(rr.summarize(d), d["results"]))
+        self.assertIn("one question <= 40% of fires | 3 of 3 | FAIL", t)
+
 
 if __name__ == "__main__":
     unittest.main()

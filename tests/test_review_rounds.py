@@ -154,7 +154,7 @@ class T(unittest.TestCase):
             e.say("assistant", REPLY)
             self.assertIsNone(e.stop(sid="b"))  # 1 fire / 1 reply: two steps down = note, no block, not switched off
             st = json.load(open(os.path.join(d, "state", "b.json")))
-            self.assertEqual(st["review_notes"], ["Is it true or am I just reading the situation wrong? How are you checking?"])
+            self.assertEqual(st["review_notes"], ["Are you sure?"])  # the repeat of the first question is varied (0.15.2)
 
     def test_note_is_delivered_with_next_prompt_as_questions_only(self):
         with tempfile.TemporaryDirectory() as d:

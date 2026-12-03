@@ -5,7 +5,7 @@ exactly as the live hook (review_level send-back, fire budget in sequence order,
 written), simulate the revision for each fire (one fresh model call), then judge blind with review_calibrate.judge_pair.
 Round 2 of the live hook is not simulated. Notes (strength note) are counted, not revised.
 Usage: review_replay.py TRANSCRIPT [--charter FILE] [--since ISO] [--max-calls N] [--out JSON] [--dry]
-       review_replay.py --report JSON [--md FILE]   (build the markdown report from a saved run)"""
+       review_replay.py --report JSON [--md FILE]   (markdown report from one or more saved runs; --title T)"""
 import json, os, random, re, sys, tempfile
 from datetime import datetime
 sys.dont_write_bytecode = True
@@ -14,11 +14,15 @@ import wp_common as wp
 
 PUSH_EXTRA = r"\bfalse\b|you did not|not what i|don'?t like|dont like|stopping you|are you sure|deep enough|again\b"
 RANK = {"worse": 0, "same": 1, "slightly better": 2, "clearly better": 3}
-REVISE_SYSTEM = ("You are the AI agent that just sent the reply below to the person you work for. A reviewer sends you the "
-                 "person's own questions about your reply. Write only what you would ADD to your reply: answer the question(s) "
-                 "briefly and plainly, with facts from the reply and conversation only (do not invent checks you did not do). "
-                 "If after thinking the reply is fine as it is, write one line: \"Considered: <the gap>, <why no change>\". "
-                 "Stay inside the session charter; do not start new work. Output the addition only.")
+SKILL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills", "answer-a-reflection", "SKILL.md")
+
+
+def revise_system():
+    """The live rule the agent loads (skills/answer-a-reflection) is the simulated agent's instruction."""
+    rule = open(SKILL).read().split("---", 2)[-1].strip()
+    return ("You are the AI agent that just sent the reply below to the person you work for. The review hook sends you ONLY the "
+            "person's question(s) about your reply. Write only what you would ADD to your reply, following the skill you have loaded. "
+            "Do not invent checks you did not do.\n\nYOUR LOADED SKILL:\n" + rule)
 
 
 def ts_epoch(s):
@@ -155,7 +159,7 @@ def run(argv):
                 rec["fired"] = True
                 body = ("SESSION CHARTER:\n%s\n\nTHE PERSON'S MESSAGE:\n%s\n\nYOUR REPLY:\n%s\n\nTHE REVIEWER'S QUESTION(S) FOR YOU:\n%s"
                         % (wp.scrub(charter) if rec["charter"] else "(none)", wp.scrub(rows[i]["text"])[:2000], wp.scrub(reply)[:4000], out["reason"]))
-                add, _, _, err = wp.ask_model(dict(cfg, model="sonnet", effort="", timeout_s=90), REVISE_SYSTEM, body)
+                add, _, _, err = wp.ask_model(dict(cfg, model="sonnet", effort="", timeout_s=90), revise_system(), body)
                 rec["revision"], rec["questions"] = add, out["reason"]
                 if add:
                     rec["considered"] = bool(re.match(r"\s*[*_>#-]*\s*considered\s*:", add, re.I))
@@ -206,19 +210,58 @@ def fire_line(r):
         ", drift" if r.get("drift") else "", one(r.get("cost"), 120))
 
 
-def report_md(data):
+def merge(datas):
+    seen, res = set(), []
+    for d in datas:  # overlapping windows of one session count each message once
+        for r in d["results"]:
+            k = (r["msg"], r["reply"][:80])
+            if k not in seen:
+                seen.add(k)
+                res.append(r)
+    return {"results": res, "calls": sum(d["calls"] for d in datas),
+            "stopped_on_budget": any(d.get("stopped_on_budget") for d in datas)}
+
+
+def question_share(res):
+    qs = [(r.get("questions") or "") for r in res if r.get("fired")]
+    top = max((qs.count(q) for q in set(qs)), default=0)
+    return top, len(qs), (top / len(qs) if qs else 0.0)
+
+
+def bar(s, res):
+    j = s["judged"]
+    rate = s["fired"] / s["reviewed"] if s["reviewed"] else 0
+    better = s["dist"]["slightly better"] + s["dist"]["clearly better"]
+    top, nq, share = question_share(res)
+    rows = [("fires per reply <= 0.33", "%.2f" % rate, rate <= 0.34), ("better >= 60%", "%d of %d" % (better, j), j and better / j >= 0.6),
+            ("worse <= 1/6", "%d of %d" % (s["dist"]["worse"], j), j and s["dist"]["worse"] / j <= 1 / 6),
+            ("drift introduced <= 1/10", "%d of %d" % (s["drift"], j), j and s["drift"] / j <= 0.1),
+            ("judged fires >= 20", str(j), j >= 20), ("one question <= 40% of fires", "%d of %d" % (top, nq), share <= MAX_SHARE_REPORT)]
+    return ["| bar | result | |", "|---|---|---|"] + ["| %s | %s | %s |" % (a, b, "pass" if c else "FAIL") for a, b, c in rows]
+
+
+MAX_SHARE_REPORT = 0.4
+
+
+def report_md(data, title="Reply review replay (working-partner 0.15.1)"):
     s = summarize(data)
     rate = s["fired"] / s["reviewed"] if s["reviewed"] else 0
     better = s["dist"]["slightly better"] + s["dist"]["clearly better"]
-    L = ["# Reply review replay (working-partner 0.15.1)", "",
+    L = ["# " + title, "",
          "Simulated, not live: the revision is written by a model standing in for the agent. Level send-back, budget active in sequence order, "
          "charter applied only to messages after it was written. Judge: blind pairwise, charter given, drift counts as worse.", "",
-         "## Numbers", "- Real messages found: %d; reviewed (reply long enough, not a skip): %d" % (s["messages"], s["reviewed"]),
+         "## Against the bar"] + bar(s, data["results"]) + [""
+         "", "## Numbers", "- Real messages found: %d; reviewed (reply long enough, not a skip): %d" % (s["messages"], s["reviewed"]),
          "- Fires (ask or send-back): %d, %.2f per reply (target <= 0.33). Notes (not revised): %d" % (s["fired"], rate, s["notes"]),
          "- Model calls used: %d%s" % (s["calls"], " (stopped on the call cap)" if data.get("stopped_on_budget") else ""),
          "- Judged: %d. Distribution: %s" % (s["judged"], ", ".join("%s %d" % (k, v) for k, v in s["dist"].items())),
          "- Better (slightly or clearly): %d of %d. Revisions that were only a Considered line: %d. Drift introduced: %d" % (better, s["judged"], s["considered"], s["drift"]), "",
          "## Fires by gap and strength"] + ["- %s, %s: %d" % (t, st, v) for (t, st), v in sorted(s["by_gap"].items())]
+    qs = {}
+    for r in data["results"]:
+        if r.get("fired"):
+            qs[one(r.get("questions"), 80)] = qs.get(one(r.get("questions"), 80), 0) + 1
+    L += ["", "## Questions used"] + ["- %d x %s" % (v, k) for k, v in sorted(qs.items(), key=lambda x: -x[1])]
     L += ["", "## All gaps logged (including notes)"] + ["- %s, %s: %d" % (t, st, v) for (t, st), v in sorted(s["by_all"].items())]
     L += ["", "## Three best fires"] + ["- " + fire_line(r) for r in s["best"]]
     L += ["", "## Three worst fires"] + ["- " + fire_line(r) for r in s["worst"]]
@@ -232,8 +275,9 @@ def main(argv):
         print(__doc__)
         return 2
     if argv[0] == "--report":
-        data = json.load(open(argv[1]))
-        md = report_md(data)
+        files = [a for a in argv[1:] if a.endswith(".json")]
+        data = merge([json.load(open(f)) for f in files])
+        md = report_md(data, argv[argv.index("--title") + 1] if "--title" in argv else "Reply review replay (working-partner 0.15.2)")
         if "--md" in argv:
             open(argv[argv.index("--md") + 1], "w").write(md)
         print(md)

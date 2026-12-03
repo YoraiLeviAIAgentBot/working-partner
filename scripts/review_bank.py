@@ -19,6 +19,9 @@ GAP_TYPES = ("drift", "claim", "promise", "rephrase", "handback", "cause")
 STRENGTHS = ("shadow", "note", "ask", "sendback")  # shadow = log only, inject nothing
 TEXT_FAULTS = ("claim", "promise", "rephrase", "handback")  # need a quote; drift and cause need a stated reason instead
 SENDBACK_TYPES = ("drift", "claim")  # the only types that may send a reply back
+ALTS = {"claim": ["q28", "q04", "q30", "q16", "q25", "q24", "q18"], "promise": ["q22", "q13"], "handback": ["q06", "q02"],
+        "cause": ["q10", "q23", "q24"], "rephrase": ["q27", "q21"], "drift": ["q01", "q03", "q09"]}  # questions that can stand in for the default of a gap type
+MAX_SHARE = 0.4  # no single question for more than this share of the fires in a run
 DEFAULT_Q = {"drift": "q01", "claim": "q28", "promise": "q22", "rephrase": "q27", "handback": "q06", "cause": "q10"}
 MIN_CONF = {"shadow": 2, "note": 2, "ask": 4, "sendback": 5}
 CONSIDERED_KEYS = {"drift": ("drift", "scope", "charter"), "claim": ("claim", "check", "verif"),
@@ -89,7 +92,18 @@ def grade(cfg, g, steps):
     return strength, conf
 
 
-def valid_gaps(cfg, data, reply, bank, allowed, limit, steps, context, msg):
+def diversify(pick, gtype, hist, ids):
+    """Swap a bank id that was just used (last 2 fires) or would pass MAX_SHARE of the fires so far for a fitting alternative."""
+    hist = hist or []
+    def bad(q):
+        return q in hist[-2:] or (len(hist) >= 2 and (hist.count(q) + 1) / (len(hist) + 1) > MAX_SHARE)
+    if not bad(pick):
+        return pick
+    alts = [a for a in ALTS.get(gtype, []) if a in ids and not bad(a)]
+    return alts[0] if alts else pick
+
+
+def valid_gaps(cfg, data, reply, bank, allowed, limit, steps, context, msg, hist=None):
     """Keep only gaps with a known type and a quote that is really in the reply. No valid quote = no gap."""
     ids = {b[0]: b for b in bank}
     hay = norm(reply)
@@ -121,6 +135,7 @@ def valid_gaps(cfg, data, reply, bank, allowed, limit, steps, context, msg):
             pick = g.get("pick") if g.get("pick") in ids else DEFAULT_Q[g["type"]]
             if pick not in ids:
                 continue
+            pick = diversify(pick, g["type"], hist, ids)
             question = ids[pick][1]
         out.append({"type": g["type"], "quote": q, "pick": pick, "question": question, "strength": gr[0], "confidence": gr[1],
                     "why": why[:200]})
@@ -206,6 +221,8 @@ def main(inp):
     body = ("Principles:\n" + "\n".join(princ) + "\n\nBank (how the person has pushed before: style examples and one weak signal, "
             "not the target; the gaps and principles lead):\n" + "\n".join(" | ".join(b) for b in bank)
             + "\n\nSESSION CHARTER:\n" + (wp.scrub(charter) or "(none: do not report drift)")
+            + "\n\nQUESTIONS ALREADY FIRED IN THIS SESSION (do not reuse one unless nothing else fits the claim): "
+            + (" | ".join(st.get("review_qhist_text") or []) or "(none)")
             + "\n\n" + ASK % (min(n, 3), ", ".join(allowed)) + "\n\nRECENT CONVERSATION:\n" + wp.format_turns(ctx)
             + "\n\nHIS MESSAGE:\n" + wp.scrub(msg)[:2000] + "\n\nTHE AGENT'S REPLY:\n" + wp.scrub(reply)[:4000])
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "review_primer.md")) as f:
@@ -214,7 +231,8 @@ def main(inp):
                 timeout_s=cfg.get("picker_timeout_s", 40))
     text, cost, ms, err = wp.ask_model(pcfg, system, body)
     context = msg + " " + reply + " " + " ".join(t for _, t in ctx)
-    gaps = valid_gaps(pcfg, mi.pick_json(text), reply, bank, allowed, min(n, 3), steps, context, msg)
+    hist = st.get("review_qhist") or []
+    gaps = valid_gaps(pcfg, mi.pick_json(text), reply, bank, allowed, min(n, 3), steps, context, msg, hist)
     rt["original"] = wp.scrub(reply)[:4000]
     notes = [g["question"] for g in gaps if g["strength"] == "note"]  # shadow gaps are only logged below
     if notes:
@@ -240,6 +258,8 @@ def finish(cfg, sid, st, rt, gaps, allowed, pcfg, ms, cost, err, msg, reply, ste
         st["review_bank_blocks"] = st.get("review_bank_blocks", 0) + 1
         if rt["round"] == 1:
             st["review_fires"] = int(st.get("review_fires", 0)) + 1
+            st["review_qhist"] = ((st.get("review_qhist") or []) + [g["pick"] or g["question"] for g in gaps])[-50:]
+            st["review_qhist_text"] = ((st.get("review_qhist_text") or []) + out)[-6:]
     st["review_turn"] = rt
     wp.save_state(cfg, sid, st)
     if not out:
