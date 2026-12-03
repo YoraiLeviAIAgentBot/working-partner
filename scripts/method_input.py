@@ -28,6 +28,7 @@ def main(inp):
         return None
     prompt = inp.get("prompt", "")
     sid = inp.get("session_id")
+    wp.apply_session(cfg, sid)
     if wp.is_system_prompt(cfg, prompt):  # helper notification, scheduled task, other session
         wp.log(cfg, {"hook": "input", "session": sid, "prompt_id": inp.get("prompt_id"),
                      "skipped": "system_prompt", "injected": False})
@@ -105,7 +106,7 @@ def bank_note(cfg, base, prompt, turns):
             + "\n\nGive at most %d question in total." % n)
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bank_primer.md")) as f:
         system = f.read()
-    pcfg = dict(cfg, model=cfg.get("picker_model", "sonnet"), timeout_s=cfg.get("picker_timeout_s", 40))
+    pcfg = dict(cfg, model=cfg.get("picker_model", "sonnet"), effort=cfg.get("picker_effort") or "", timeout_s=cfg.get("picker_timeout_s", 40))
     text, cost, ms, err = wp.ask_model(pcfg, system, body)
     data = pick_json(text)
     picks = [p for p in (data.get("picks") or []) if isinstance(p, str) and p in ids]

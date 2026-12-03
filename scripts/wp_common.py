@@ -21,6 +21,8 @@ ENV_MAP = {  # env var -> (config key, type)
     "WP_METHOD_PROFILE": ("profile_file", str),
     "WP_METHOD_EXAMPLES": ("examples_file", str),
 }
+SESSION_KEYS = ("picker_model", "picker_effort", "review_rounds", "max_picks", "review_max_picks", "context_turns")
+PICKER_ENV = {"WP_PICKER_MODEL": "picker_model", "WP_PICKER_EFFORT": "picker_effort"}  # this process only
 
 SECRET_RE = re.compile(
     r"(sk-[A-Za-z0-9_\-]{12,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{20,}|AQ\.[A-Za-z0-9_\-]{20,}"
@@ -65,6 +67,28 @@ def load_config():
         v = os.environ.get("WP_METHOD_" + name.upper())
         if v:
             cfg["hooks"][name] = v.lower() not in ("0", "false", "off", "no")
+    return cfg
+
+
+def session_file(sid):
+    safe = re.sub(r"[^A-Za-z0-9_-]", "", sid or "")[:64]
+    return os.path.join(os.path.expanduser("~/.claude/working-partner/sessions"), safe + ".json") if safe else None
+
+
+def apply_session(cfg, sid):
+    """Per-session layer on top of load_config: ~/.claude/working-partner/sessions/<session_id>.json (SESSION_KEYS only),
+    then env WP_PICKER_MODEL / WP_PICKER_EFFORT. Another session id never sees this file."""
+    p = session_file(sid)
+    if p and os.path.isfile(p):
+        try:
+            with open(p) as f:
+                over = json.load(f)
+            cfg.update({k: v for k, v in over.items() if k in SESSION_KEYS})
+        except (OSError, ValueError):
+            pass
+    for var, key in PICKER_ENV.items():
+        if os.environ.get(var):
+            cfg[key] = os.environ[var]
     return cfg
 
 
@@ -141,6 +165,8 @@ def ask_model(cfg, system, prompt):
     cmd = ["claude", "-p", "--model", str(cfg.get("model", "haiku")), "--no-session-persistence",
            "--strict-mcp-config", "--setting-sources", "project", "--tools", "",
            "--disable-slash-commands", "--system-prompt", system, "--output-format", "json"]
+    if cfg.get("effort"):
+        cmd += ["--effort", str(cfg["effort"])]
     t = time.time()
     try:
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=inner, env=env,

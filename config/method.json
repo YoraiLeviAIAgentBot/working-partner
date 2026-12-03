@@ -33,7 +33,7 @@
     "^\\s*<[a-z][a-z0-9_-]*>[\\s\\S]*</[a-z][a-z0-9_-]*>\\s*$",
     "^\\s*(Autonomy tick|Another Claude session sent a message|<agent-message\\b|Stop hook feedback)"
   ],
-  "context_turns": 4,
+  "context_turns": 6,
   "max_blocks_per_session": 3,
   "rehearse_rounds": 0,
   "skip_review_after_note": false,
@@ -49,6 +49,9 @@
   "question_bank_file": "${CLAUDE_PLUGIN_ROOT}/question_bank.md",
   "max_picks": 1,
   "picker_model": "sonnet",
+  "picker_effort": "",
+  "review_rounds": 3,
+  "review_max_picks": 3,
   "picker_timeout_s": 40,
   "question_bank_files": [],
   "max_new_words": 14,

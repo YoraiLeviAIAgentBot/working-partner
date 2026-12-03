@@ -1,6 +1,6 @@
 # working-partner
 
-Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.13.0, Apache-2.0.
+Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.14.0, Apache-2.0.
 
 ## The skills
 
@@ -132,3 +132,8 @@ plugin default `question_bank.md` < user `~/.claude/working-partner/question_ban
 Same row format (`id | question | when | principle`). A row with an existing id overrides it. A line `-q04` removes q04. A line `# P:key | text` adds or overrides a principle. The `edit-question-bank` skill does this in plain words and shows the diff.
 
 The picker runs on `picker_model` (default `sonnet`), gives at most `max_picks` (default 1) question per turn, and may write one new question aimed at what the agent is missing in this turn. A new question must be short and carry no project words, except words the person used in the same message. The output is the question only.
+
+## Multi-step reflection (0.14.0)
+
+The Stop review (`hooks.review_bank`) may send a reply back for up to `review_rounds` (default 3) rounds per reply. Each round the picker reads the revised reply, the last `context_turns` (default 6) turns and the questions already asked this turn, and gives 0 to `review_max_picks` (default 3) questions: bank questions and/or its own in the person's form. Zero questions ends the review; most routine turns need none. The hook output is the questions only.
+`max_picks` (default 1) still limits the input hook. `picker_model` and `picker_effort` (`claude --effort`: low, medium, high, xhigh, max; empty = CLI default) are set per session in `~/.claude/working-partner/sessions/<session_id>.json` (also `review_rounds`, `review_max_picks`, `max_picks`, `context_turns`), or per process with env `WP_PICKER_MODEL` / `WP_PICKER_EFFORT`. See the `edit-question-bank` skill.
