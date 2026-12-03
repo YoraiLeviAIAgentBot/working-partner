@@ -198,7 +198,7 @@ def main(inp):
         wp.save_state(cfg, sid, st)
         return None
     if not active:
-        raw = wp.last_user_raw(inp.get("transcript_path"))
+        raw = re.sub(r"(?s)^\s*(<(local-command-caveat|command-name|command-message|command-args|local-command-stdout)>.*?</\2>\s*)+", "", wp.last_user_raw(inp.get("transcript_path")))  # his text typed right after a slash command arrives behind its tags
         if not raw or raw.lstrip().startswith("<") or wp.is_system_prompt(cfg, raw):
             return None  # the turn answered a tick, a helper report or a hook message, not him
     msg, reply, ctx = split_turns(cfg, inp.get("transcript_path"))

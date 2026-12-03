@@ -143,7 +143,8 @@ def transcript_turns(path, limit, per_turn=700):
             if d.get("type") not in ("user", "assistant") or d.get("isMeta"):
                 continue
             text = _text((d.get("message") or {}).get("content")).strip()
-            if not text or text.startswith("<"):  # tool results, reminders, commands
+            text = re.sub(r"(?s)^(<(local-command-caveat|command-name|command-message|command-args|local-command-stdout)>.*?</\2>\s*)+", "", text).strip()
+            if not text or text.startswith("<"):  # tool results, reminders, commands (his text after a slash command is kept)
                 continue
             turns.append((d["type"], scrub(text)[:per_turn]))
     return turns[-limit:] if limit else turns
