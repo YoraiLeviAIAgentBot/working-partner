@@ -7,7 +7,7 @@ allowed to end, once. The loop only continues a chain that it started itself.
 Allow stop when: STOP file exists, the reply ends with a question to the person, no open queue item,
 max_loop_turns reached, or no_progress_turns loop turns in a row changed no file/commit/queue.
 Otherwise block with the next "- [ ]" line, verbatim. Any error: exit 0, stop allowed."""
-import hashlib, json, os, re, subprocess, sys
+import hashlib, json, os, re, subprocess, sys, time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wp_common as wp
@@ -108,16 +108,35 @@ def loop(cfg, inp):
     return {"decision": "block", "reason": item}
 
 
+def status_line(cfg, sid):
+    """One line for the person (systemMessage, not seen by the agent): what the review just decided."""
+    rows = [r for r in wp.read_log(cfg) if r.get("hook") == "review_bank" and r.get("session") == sid]
+    if not rows or time.time() - time.mktime(time.strptime(rows[-1].get("ts", "")[:19], "%Y-%m-%dT%H:%M:%S")) > 120:
+        return "reflection: not run on this reply"
+    r = rows[-1]
+    g = (r.get("gaps") or [{}])[0]
+    if r.get("fired") or r.get("blocked"):
+        return "reflection: asked \"%s\" (%s)" % ((g.get("question") or "")[:90], g.get("type", "gap"))
+    if r.get("worth") is False:
+        return "reflection: nothing worth another turn"
+    if g.get("type"):
+        return "reflection: noticed %s, recorded only (%s)" % (g.get("type"), g.get("strength") or "shadow")
+    return "reflection: no gap"
+
+
 def main(inp):
     cfg = wp.load_config()
+    sid = inp.get("session_id")
     out = rb.main(inp)
     if out:
-        sid = inp.get("session_id")
         st = wp.load_state(cfg, sid)
         st["loop_last_block"] = "review"
         wp.save_state(cfg, sid, st)
-        return out
-    return loop(cfg, inp)
+    else:
+        out = loop(cfg, inp)
+    if cfg.get("show_status", False) and cfg.get("hooks", {}).get("review_bank"):
+        out = dict(out or {}, systemMessage=status_line(cfg, sid))
+    return out
 
 
 if __name__ == "__main__":
