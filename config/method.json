@@ -30,7 +30,7 @@
   "system_prompt_patterns": [
     "^\\s*<(task-notification|system-reminder|teammate-message|scheduled-task|cross-session-message|local-command-stdout|local-command-caveat|command-name|bash-stdout|bash-input)\\b",
     "^\\s*<[a-z][a-z0-9_-]*>[\\s\\S]*</[a-z][a-z0-9_-]*>\\s*$",
-    "^\\s*(Another Claude session sent a message|<agent-message\\b)"
+    "^\\s*(Autonomy tick|Another Claude session sent a message|<agent-message\\b)"
   ],
   "context_turns": 4,
   "max_blocks_per_session": 3,
