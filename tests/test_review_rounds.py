@@ -19,7 +19,7 @@ class Env:
     def __init__(self, d, outs, cfg=None):
         self.d = d
         self.proj = os.path.join(d, "proj"); os.makedirs(os.path.join(self.proj, ".claude"))
-        c = {"hooks": {"review_bank": True}, "review_level": "sendback", "log_file": os.path.join(d, "log.jsonl")}
+        c = {"hooks": {"review_bank": True}, "review_level": "sendback", "review_gap_max": {}, "log_file": os.path.join(d, "log.jsonl")}
         c.update(cfg or {})
         json.dump(c, open(os.path.join(self.proj, ".claude", "working-partner.json"), "w"))
         b = os.path.join(d, "bin"); os.makedirs(b)
@@ -68,6 +68,21 @@ class Env:
 
 def gap(t, q, pick="q28", strength="sendback", conf=5, **kw):
     return dict({"type": t, "quote": q, "pick": pick, "strength": strength, "confidence": conf, "why": "stated reason for this gap"}, **kw)
+
+
+class GapMax(unittest.TestCase):
+    def test_default_caps_and_override(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import review_bank as rb, wp_common as wpc
+        cfg = wpc.load_config()
+        self.assertEqual(cfg["review_gap_max"]["promise"], "note")
+        cfg["review_level"] = "sendback"
+        self.assertEqual(rb.grade(cfg, {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "note")
+        self.assertEqual(rb.grade(cfg, {"type": "claim", "confidence": 5, "strength": "sendback"}, 0)[0], "ask")
+        self.assertEqual(rb.grade(cfg, {"type": "drift", "confidence": 5, "strength": "sendback"}, 0)[0], "shadow")
+        self.assertEqual(rb.grade(dict(cfg, review_gap_max={"promise": "ask"}), {"type": "promise", "confidence": 5, "strength": "ask"}, 0)[0], "ask")
+        self.assertEqual(rb.grade(dict(cfg, review_gap_max={}), {"type": "claim", "confidence": 5, "strength": "sendback"}, 0)[0], "sendback")
+        self.assertIn("review_gap_max", wpc.SESSION_KEYS)
 
 
 class T(unittest.TestCase):

@@ -1,6 +1,6 @@
 # working-partner
 
-Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.2, Apache-2.0.
+Five skills for an AI agent that works for a person: an assistant, a coordinator of helper agents, or a teammate. They turn habits of a careful human assistant into steps the agent runs on its own work, before the person has to ask. Version 0.15.3, Apache-2.0.
 
 ## The skills
 
@@ -150,3 +150,6 @@ The Stop review (`hooks.review_bank`) may send a reply back for up to `review_ro
 - Claim questions vary: the review is told which questions already fired this session, and code swaps a repeat (last two fires) or any question that would pass 40% of a run for a fitting bank question.
 - New skill `answer-a-reflection`: answer a reflection in at most 3 lines, or one `Considered: <gap>, <why no change>` line; never a closing summary or new plan.
 - `scripts/review_replay.py` replays a real session through the review (simulated revision, blind judge, report against the bar).
+
+## 0.15.3
+- `review_gap_max` (config, also per session like `review_level`): a ceiling per gap type, applied after confidence and budget. Shipped default: claim ask, promise note, rephrase note, handback note, drift shadow, cause shadow. A missing type or `{}` means no ceiling.

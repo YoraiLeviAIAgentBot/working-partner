@@ -89,6 +89,9 @@ def grade(cfg, g, steps):
     if cap is None:
         return None
     strength = step_down(min(want, cap, level_cap(cfg), key=STRENGTHS.index), steps)
+    gm = (cfg.get("review_gap_max") or {}).get(g["type"])  # per-gap ceiling, applied last (after confidence and budget)
+    if gm in STRENGTHS:
+        strength = min(strength, gm, key=STRENGTHS.index)
     return strength, conf
 
 

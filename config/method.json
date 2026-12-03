@@ -62,6 +62,7 @@
   "review_max_fire_share": 0.34,
   "review_min_confidence": {"note": 2, "ask": 4, "sendback": 5},
   "judge_model": "opus",
+  "review_gap_max": {"claim": "ask", "promise": "note", "rephrase": "note", "handback": "note", "drift": "shadow", "cause": "shadow"},
   "review_level": "shadow",
   "max_loop_turns": 20,
   "no_progress_turns": 3,
