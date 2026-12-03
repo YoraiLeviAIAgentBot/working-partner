@@ -2,7 +2,8 @@
   "model": "haiku",
   "hooks": {
     "input": false,
-    "review": false
+    "review": false,
+    "brief": false
   },
   "min_chars": 40,
   "min_reply_chars": 300,

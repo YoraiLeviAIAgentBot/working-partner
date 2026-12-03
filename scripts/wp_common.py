@@ -60,8 +60,8 @@ def load_config():
         if os.environ.get(var):
             cfg[key] = typ(os.environ[var])
     if os.environ.get("WP_METHOD_ENABLED", "").lower() in ("0", "false", "off", "no"):
-        cfg["hooks"] = {"input": False, "review": False}
-    for name in ("input", "review"):
+        cfg["hooks"] = {"input": False, "review": False, "brief": False}
+    for name in ("input", "review", "brief"):
         v = os.environ.get("WP_METHOD_" + name.upper())
         if v:
             cfg["hooks"][name] = v.lower() not in ("0", "false", "off", "no")
