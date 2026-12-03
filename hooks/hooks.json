@@ -1,0 +1,27 @@
+{
+  "description": "working-partner method hooks: a small model asks open questions before each non-routine answer, and reviews the final reply once in the person's voice. Config: config/method.json, .claude/working-partner.json, WP_METHOD_* env vars.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/method_input.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/method_review.py\"",
+            "timeout": 45
+          }
+        ]
+      }
+    ]
+  }
+}

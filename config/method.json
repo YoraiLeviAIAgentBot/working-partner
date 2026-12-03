@@ -1,0 +1,40 @@
+{
+  "model": "haiku",
+  "hooks": {
+    "input": false,
+    "review": false
+  },
+  "min_chars": 40,
+  "min_reply_chars": 300,
+  "always_patterns": [
+    "deep enough",
+    "right question",
+    "would (i|you) say",
+    "what do you think i",
+    "\\bplan\\b",
+    "\\bdecide\\b",
+    "\\bdecision\\b",
+    "\\bdesign\\b",
+    "\\bpropos",
+    "\\brecommend"
+  ],
+  "skip_patterns": [
+    "^\\s*(thanks|thank you|thx|ok|okay|k|yes|no|yep|nope|sure|great|nice|cool|lgtm|done|go|continue|proceed)[\\s.!]*$"
+  ],
+  "system_prompt_patterns": [
+    "^\\s*<(task-notification|system-reminder|teammate-message|scheduled-task|cross-session-message|local-command-stdout|local-command-caveat|command-name|bash-stdout|bash-input)\\b",
+    "^\\s*<[a-z][a-z0-9_-]*>[\\s\\S]*</[a-z][a-z0-9_-]*>\\s*$"
+  ],
+  "context_turns": 4,
+  "max_blocks_per_session": 3,
+  "rehearse_rounds": 0,
+  "skip_review_after_note": false,
+  "skip_review_max_chars": 1500,
+  "max_questions": 3,
+  "profile_file": "${CLAUDE_PLUGIN_ROOT}/profile.example.md",
+  "corrections_file": "${CLAUDE_PLUGIN_ROOT}/corrections.example.md",
+  "examples_file": "${CLAUDE_PLUGIN_ROOT}/examples.example.jsonl",
+  "examples_k": 3,
+  "log_file": "${CLAUDE_PLUGIN_DATA}/method_log.jsonl",
+  "timeout_s": 20
+}
