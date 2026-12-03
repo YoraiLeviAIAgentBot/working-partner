@@ -1,0 +1,49 @@
+# Question bank candidates, mined from his own words 2026-11-20 to 2026-12-03
+# Row: question | when (the agent move that triggered it) | count | sources
+# Count = times he said it in the window (user_notes voice transcripts + Telegram + call turns). "in bank" = already in question_bank.md (qNN).
+# Note: state/user_notes.jsonl holds call transcripts as one long entry per call; 12-03 04:24 is one long call. Counts for that call are occurrences inside it.
+# Caveat: transcripts are speech-to-text; wording fixed for spelling only. Counts are from phrase searches, not hand-tagged, so treat as approximate.
+
+What do you think I would say? / What do you think I'm going to say? | before the agent sent a pick or an answer; after it proposed a fix | 4 | user_notes 2026-12-03T04:24 (3x in call); 2026-12-03T04:24 "What do you think I would answer to this?" | in bank (q12)
+Do you think that's enough? / Is that deep enough? / Is it deep enough? | after the agent gave an answer that closed the case but not the cause | 4 | user_notes 2026-12-03T04:24 (4x in call) | in bank (q10)
+Do you think that's the correct question to ask? / Is this the right question? | after the agent answered a question he had asked in a shallow way | 2 | user_notes 2026-12-03T04:24 (2x) | in bank (q11)
+What do you think I want you to do? | after the agent sent a report that did not match what was agreed | 3 | user_notes 2026-12-03T04:24; 2026-11-24T01:39 "what do you think I'm asking you to do and why am I asking you the specific things" | in bank (q02, close)
+Are you sure? | after the agent gave a confident answer; he repeated it (the helper wrote "He asked again if are you sure?") | 2 | user_notes 2026-12-03T04:24 | in bank (q04)
+Say that again verbatim / Repeat what you said / Can you repeat that? | when the agent summarised or reworded his words or its own answer | 5 | user_notes 2026-12-03T04:24; 2026-12-01T22:47; 2026-12-02T11:31 "Now repeat everything you said" | in bank (q21)
+How would you implement it in practice? / How do you think you can accomplish that reliably? | when the agent gave an idea with no concrete steps | 3 | user_notes 2026-12-03T04:24 (3x) | in bank (q13)
+Did you plan that before I asked? | when the agent reported something as done that it only did after being asked | 1 | user_notes 2026-12-03T04:24 | NEW
+Are there more things that you missed? | right after the agent admitted one miss | 1 | user_notes 2026-12-03T04:24 | NEW
+Do you think that solution will suffice? What issues do you foresee? | after the agent proposed a solution | 1 | user_notes 2026-12-03T04:24 | NEW
+What failure modes can this system have? | when a system or plan is described as working | 1 | user_notes 2026-12-03T04:24 | NEW
+How do you ensure that the things that are being asked and agreed upon are done? | after a plan, when nothing in the system checks it is carried out | 2 | user_notes 2026-12-03T04:24; 2026-11-24T23:44 "How do you ensure that you operate like this" | NEW
+Do you need to create new sensors/actuators/systems? What new systems do you need to put in place? | when the agent says it will do better with what it already has | 1 | user_notes 2026-12-03T04:24 | NEW (has project words "sensors"; reduce to "Do you need to build something new for that?")
+Think about it a little bit more deeply / Think about it more / Like really think about it | after a thin or subpar result (agenda, plan, list) | 4 | user_notes 2026-11-24T14:09 "I want you to think about it more"; 2026-11-28T00:34 "Like really think about it. It probably needs more thinking than what I've said"; 2026-12-03T04:24 (2x) | NEW (close to q05 "Self reflect first")
+I think it's shallow. | after the agent answered a question that was itself shallow | 2 | user_notes 2026-12-03T04:24 "I think it's shallow. Did you rephrase what you told me?" | NEW (statement, pair with q10)
+If I told you that the answer is closer but the original question was shallow, what would you say? | after a partly better answer | 1 | user_notes 2026-12-03T04:24 | NEW
+Did you rephrase what you told me? | when the agent answers a pushback with the same answer in new words | 1 | user_notes 2026-12-03T04:24 | NEW
+Is that close enough? / Is that enough better? | after an improved version | 3 | user_notes 2026-12-03T04:24 ("Do you think it's close enough?", "That's a lot better, but is that enough better?") | NEW
+These were a lot of guesses and you made them all at once. Let's go one by one. | when the agent sent a batch of guesses or options | 1 | user_notes 2026-12-03T04:24 | NEW (links to WR4 step 4)
+Is it true or am I just reading the situation wrong? How are you checking? | when the agent says it is working but he sees no progress | 1 | user_notes 2026-12-01T22:47 | NEW
+What do you mean? | when the agent used a term he did not follow | 8+ | user_notes 2026-12-01T22:47 (3x), 2026-12-02T02:58 (3x), 2026-12-02T15:54, 2026-12-02T11:31 | NEW (clarify, not reflection)
+Explain to me like somebody that understands software, with exact terms, not hand waving. | when the agent answered with a vague picture | 2 | user_notes 2026-12-02T11:31 | NEW
+Explain to me what caused the issue instead of just fixing it. | after the agent fixed a case without saying why it broke | 1 | user_notes 2026-12-02T02:58 | NEW (close to q10)
+How does this fit the idea? Does it solve what we are facing? What does it solve, and what does it not solve? | after the agent proposed a design | 3 | user_notes 2026-12-01T22:47 ("Do you think it will solve the issues we are facing right now?", "What do you think this thing solves and doesn't solve?", "Does it fit the idea?") | NEW
+Do you think those are independent or correlated? | after the agent described checks or systems | 2 | user_notes 2026-12-02T11:54 | NEW (has topic wording, content-free form: "Are those independent or do they depend on each other?")
+What do you consider to be passing? How would we determine if it actually works? | when the agent starts a test or build without a stated pass line | 2 | user_notes 2026-12-02T11:31 | NEW
+Tell me what you expect, what a good result looks like, and what you consider failures to avoid. | before a big task or deliverable | 1 | user_notes 2026-11-25T17:33 | NEW
+What do you think? (open, after he shares an idea) | when he shares an idea and wants the agent's own view first | 8+ | user_notes 2026-11-23T15:38, 2026-12-01T22:47, 2026-12-03T04:24 | NEW (generic)
+What do you think about the progress? What do you think is the next action? | after a long run or a stall | 2 | user_notes 2026-12-03T04:24 | NEW (near q09)
+Where do you think I'm going with this? Where is there to go in directions I have not mentioned? | when the agent follows his words to the letter | 2 | user_notes 2026-12-03T04:24 | NEW
+Do you know what I'm talking about when I say ...? / Do you understand why I'm saying that? / Do you get me? | when the agent answers beside the point | 3 | user_notes 2026-12-03T04:24; 2026-12-01T22:47; 2026-12-02T15:54 | NEW
+Do you remember what we agreed you would do? | after a gap, or when an agreed task is missing from the report | 2 | user_notes 2026-12-03T04:24 ("do you remember about the quota test, what we agreed"); 2026-12-01T17:34 "Do you remember the work map and the things that I've asked for?" | NEW (near q07; remove topic words)
+Do you have anything in flight? | when the agent looks idle | 1 | user_notes 2026-12-03T04:24; also 2026-11-26T03:56 "Why is nothing in flight?" | NEW
+How do you score yourself? | after a report, to make the agent measure itself | 1 | user_notes 2026-12-03T04:24 | NEW
+Does it really tell us new information if you just update? Is it scientific enough? | when a result only confirms what is known | 1 | user_notes 2026-12-03T04:24 | NEW
+Do I need to ... ? (not found in this window) | - | 0 | "Do I need to answer or do you know the answer already?" not found by search in the window; it is already in the bank as q06 from the earlier session
+Take care for yourself ... / Prepare for compaction / Prove we are aligned / bullet point plan to be in sync / Does it need adjustments, improvements, enforcements | - | 0 here | in bank (q19, q17, q07, q08, q16): wording not re-found in the 11-20 to 12-03 sources; the 12-03 04:24 call has "Do you know what compaction is?" (2026-12-02T15:54, 2x) as the nearest
+Show me evidence for your progress / Show me that you are up to speed on everything we discussed / Show me an example | when progress or alignment is claimed without proof | 17 "show me" in window, about 5 of this kind | user_notes 2026-11-21T15:32; 2026-11-30T20:26 "Show me evidence that you're planning, cooperating, working"; 2026-12-03T04:24 "show me that you are up to speed" | in bank (q18, close)
+How do I get reassurance for this? / When will I get an answer that I can say this is being applied? | when he asks for a change and has no way to see it applied | 1 | user_notes 2026-11-24T01:42 | NEW (close to q19)
+
+## Notes for the hook
+- Strongest new, content-free candidates: "Did you plan that before I asked?", "Are there more things that you missed?", "What failure modes can this have?", "How do you ensure that what we agreed is done?", "Do you think that solution will suffice? What issues do you foresee?", "Did you rephrase what you told me?", "Is it true or am I just reading the situation wrong? How are you checking?", "These were a lot of guesses at once. Let's go one by one.", "What do you consider to be passing?", "Where do you think I'm going with this?"
+- Telegram (tg_history user rows, user_notes text notes, answers.jsonl) held almost none of these; they are spoken, so the source is call/voice transcripts in user_notes. Raw call files state/voicecall/calls/*.md for 11-20 to 12-03 were not mined separately (13 files, mostly agent logs); the same turns appear in user_notes.

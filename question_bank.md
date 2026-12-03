@@ -21,3 +21,15 @@ q18 | Show me an example situation proving we are aligned. | when agreement is c
 q19 | Take care for yourself please ensure that it applies | when a change to the agent itself is made
 q20 | Explain to me what system we are building and how it is achieving our goal precisely | when parts are built without the whole in view
 q21 | Repeat it verbatim | when their words or a decision are being summarised
+q22 | Did you plan that before I asked? | when the agent presents something that should have been planned already
+q23 | Are there more things that you missed? | after the agent admits or fixes one miss
+q24 | Do you think that solution will suffice? What issues do you foresee? | when a fix or solution is proposed
+q25 | What failure modes does this system have? | when a system or mechanism is described as working
+q26 | How do you ensure that the things that are being asked and agreed upon are done? | when asks or agreements are left without a way to close them
+q27 | Did you rephrase what you told me? | when their words or an earlier answer are restated
+q28 | Is it true or am I just reading the situation wrong? How are you checking? | when a status or claim rests on no check
+q29 | These were a lot of guesses and you made them all at once. Let's go one by one. | when several guesses or questions come in one batch
+q30 | What do you consider to be passing? How would we determine if it actually works? | when a test, trial or "works" claim has no pass line
+q31 | Where do you think I'm going with this? | when they ask a leading question
+q32 | Think about it more. Like really think about it. | when the answer is quick and shallow
+q33 | I think it's shallow | when the answer stops at the surface
