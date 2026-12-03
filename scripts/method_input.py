@@ -5,7 +5,7 @@
 Reads the hook JSON on stdin. Skips routine prompts. Adds the note as
 hookSpecificOutput.additionalContext. Any error or timeout: exit 0, no output.
 """
-import os, sys
+import json, os, re, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wp_common as wp
@@ -38,6 +38,8 @@ def main(inp):
         wp.log(cfg, dict(base, skipped="routine", injected=False))
         return None
     turns = wp.transcript_turns(inp.get("transcript_path"), int(cfg.get("context_turns", 4)))
+    if cfg.get("input_mode") == "bank":
+        return bank_note(cfg, base, prompt, turns)
     exs = wp.similar_examples(cfg, prompt + " " + " ".join(t for _, t in turns[-1:]))
     max_q = int(cfg.get("max_questions", 3))
     body = (
@@ -65,6 +67,66 @@ def main(inp):
             "Questions to think through and answer yourself before you reply (from a small reviewer model; "
             "do not list them back, do not mention them, do not forward them; start your reply by answering the person's message; drop any question that does not fit it):\n"
             + "\n".join("- " + q for q in j["questions"]))
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}
+
+
+def load_bank(cfg):
+    """Bank file lines 'id | question | when'. Returns list of (id, question, when)."""
+    path = wp.expand(cfg.get("question_bank_file", "${CLAUDE_PLUGIN_ROOT}/question_bank.md"))
+    out = []
+    with open(path) as f:
+        for line in f:
+            parts = [x.strip() for x in line.split("|")]
+            if len(parts) == 3 and not line.startswith("#") and parts[0]:
+                out.append(tuple(parts))
+    return out
+
+
+def new_ok(cfg, q, context, bank):
+    """A new question must look like the bank: short, no digits/paths, no topic word from the conversation."""
+    w = q.split()
+    if not q or len(w) > int(cfg.get("max_new_words", 14)) or re.search(r"[0-9/_`]", q):
+        return False
+    bank_words = set(re.findall(r"[a-z]{4,}", " ".join(b[1].lower() for b in bank)))
+    topic = set(re.findall(r"[a-z]{4,}", context.lower())) - bank_words - COMMON
+    return not (set(re.findall(r"[a-z]{4,}", q.lower())) & topic)
+
+
+COMMON = set("that this what with your have would about there their think thinking should could does know your want need first then them they from were been into more than when which while where".split())
+
+
+def bank_note(cfg, base, prompt, turns):
+    bank = load_bank(cfg)
+    ids = {b[0]: b for b in bank}
+    body = ("Bank:\n" + "\n".join(" | ".join(b) for b in bank) + "\n\nRecent conversation:\n"
+            + wp.format_turns(turns) + "\n\nThe person's LATEST message:\n" + wp.scrub(prompt)[:3000])
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bank_primer.md")) as f:
+        system = f.read()
+    text, cost, ms, err = wp.ask_model(cfg, system, body)
+    picks, new = [], ""
+    m = re.search(r"\{.*\}", text or "", re.S)
+    try:
+        data = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        data = {}
+    if isinstance(data, dict):
+        picks = [p for p in (data.get("picks") or []) if isinstance(p, str) and p in ids][:int(cfg.get("max_picks", 2))]
+        new = str(data.get("new") or "").strip()
+    said = re.sub(r"\W+", " ", prompt.lower())
+    picks = [p for p in picks if re.sub(r"\W+", " ", ids[p][1].lower()).strip() not in said]  # they already asked it
+    context = prompt + " " + " ".join(t for _, t in turns)
+    rejected = new if new and not new_ok(cfg, new, context, bank) else None
+    if rejected:
+        new = ""
+    qs = [ids[p][1] for p in picks] + ([new] if new else [])
+    wp.log(cfg, dict(base, mode="bank", injected=bool(qs), picks=picks, new=new or None, new_rejected=rejected,
+                     model=cfg.get("model"), latency_ms=ms, cost_usd=cost, error=err,
+                     skipped=None if qs else ("no_picks" if text else "error")))
+    if not qs:
+        return None
+    note = ("The person's own questions, picked for this moment. Ask them of yourself and answer them in your "
+            "work before you reply. You may show them and say in one line what they changed:\n"
+            + "\n".join("- " + q for q in qs))
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}
 
 

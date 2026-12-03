@@ -36,5 +36,9 @@
   "examples_file": "${CLAUDE_PLUGIN_ROOT}/examples.example.jsonl",
   "examples_k": 3,
   "log_file": "${CLAUDE_PLUGIN_DATA}/method_log.jsonl",
-  "timeout_s": 20
+  "timeout_s": 20,
+  "input_mode": "bank",
+  "question_bank_file": "${CLAUDE_PLUGIN_ROOT}/question_bank.md",
+  "max_picks": 2,
+  "max_new_words": 14
 }
