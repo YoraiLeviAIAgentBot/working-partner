@@ -22,12 +22,16 @@ Seven skills for an AI agent that works for a person: an assistant, a coordinato
 
 ## Install
 
-From a local folder or a git repository, as a marketplace:
+From GitHub, as a marketplace:
 
 ```
-claude plugin marketplace add <path-or-repo>
+claude plugin marketplace add YoraiLeviAIAgentBot/working-partner
 claude plugin install working-partner@working-partner-marketplace
 ```
+
+Inside a session the same works as `/plugin marketplace add YoraiLeviAIAgentBot/working-partner` and `/plugin install working-partner@working-partner-marketplace`, then `/reload-plugins`. A local clone also works: `claude plugin marketplace add ./working-partner`.
+
+The skills work at once. The reflection hooks are off until you turn them on (see below).
 
 Or load it for one session without installing:
 
@@ -169,6 +173,8 @@ These are simulated tests, not a proof.
 
 ## Changelog
 
+- **0.19.0**: `answer-a-reflection` now means doing the thinking the question asks for (go deeper, check, correct) instead of a short reply; `show_status` also shows before-reply hook output as `before reply: ...`; the old `hooks.review` script is no longer registered.
+- **0.18.0**: the reply review decides "would he push, and with which of his questions" against his standing rules; skipped replies leave a log row; the session cap counts fired turns; status line (`show_status`).
 - **0.17.0**: `hooks.charter` (`scripts/charter.py`): automatic session charter for the drift check; `WP_SESSIONS_DIR`.
 - **0.16.0**: trigger question (`worth`) before gap mapping; `review_gap_max` default claim `ask`, rest `shadow`; `answer-a-reflection` needs no justification and never expands work; pass audit (`review_pass_audit_n`); `review_calibrate.py --compare`.
 - **0.15.3**: `review_gap_max`, a per-gap strength ceiling (shipped default: claim ask, promise/rephrase/handback note, drift/cause shadow), also settable per session.
