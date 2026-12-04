@@ -269,9 +269,9 @@ class T(unittest.TestCase):
         for rule in ("Answer his actual question first", "His decision comes first", "Do what can be done now", "No internal jargon", "says how it was checked", "SESSION CHARTER"):
             self.assertIn(rule, pr)
         sk = open(os.path.join(ROOT, "skills", "answer-a-reflection", "SKILL.md")).read()
-        self.assertIn("needs no justification", sk)
-        self.assertIn("never expands what work is authorized", sk)
-        self.assertIn("optional", sk)
+        self.assertIn('do not stop at "no"', sk)
+        self.assertIn("never authorizes a different task", sk)
+        self.assertIn("Do not invent work", sk)
 
     def test_pass_true_means_no_gaps_even_if_listed(self):
         with tempfile.TemporaryDirectory() as d:

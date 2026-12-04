@@ -215,6 +215,21 @@ def last_user_raw(path):
     return last
 
 
+def show_pre(out, hook_input):
+    """With show_status on, also show the person what a before-reply hook gave the agent (systemMessage)."""
+    try:
+        hso = out.get("hookSpecificOutput") or {}
+        if hso.get("hookEventName") != "UserPromptSubmit" or not hso.get("additionalContext") or out.get("systemMessage"):
+            return out
+        cfg = apply_session(load_config(), hook_input.get("session_id", ""))
+        if not cfg.get("show_status", False):
+            return out
+        text = " ".join(hso["additionalContext"].split())
+        return dict(out, systemMessage="before reply: " + (text[:400] + ("..." if len(text) > 400 else "")))
+    except Exception:
+        return out
+
+
 def run_safely(main):
     if os.environ.get(INNER_ENV) == "1":
         sys.exit(0)
@@ -222,7 +237,7 @@ def run_safely(main):
         hook_input = json.loads(sys.stdin.read() or "{}")
         out = main(hook_input)
         if out:
-            sys.stdout.write(json.dumps(out))
+            sys.stdout.write(json.dumps(show_pre(out, hook_input)))
     except BaseException:  # never break the session
         pass
     sys.exit(0)

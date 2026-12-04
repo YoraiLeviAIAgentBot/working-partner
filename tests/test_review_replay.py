@@ -68,7 +68,7 @@ class T(unittest.TestCase):
         self.assertIn("0.50 per reply", rr.report_md(data))
 
     def test_revise_system_carries_live_rule(self):
-        self.assertIn("at most 3 lines", rr.revise_system())
+        self.assertIn("do the deeper work", rr.revise_system())
         self.assertIn("Considered:", rr.revise_system())
 
     def test_report_has_pass_audit_section_and_merge_sums(self):

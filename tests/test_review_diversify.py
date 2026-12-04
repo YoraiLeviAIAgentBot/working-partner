@@ -26,7 +26,7 @@ class T(unittest.TestCase):
 
     def test_skill_rule_present(self):
         t = open(os.path.join(ROOT, "skills", "answer-a-reflection", "SKILL.md")).read()
-        self.assertIn("at most 3 lines", t); self.assertIn("Considered:", t); self.assertIn("closing summary", t)
+        self.assertIn("do the deeper work", t); self.assertIn("Considered:", t); self.assertIn("No recap", t)
 
 
 if __name__ == "__main__":
